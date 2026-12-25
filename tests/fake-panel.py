@@ -9,6 +9,7 @@ mode = {'v': ''}
 song = {'online': True, 'title': 'Bad Boys', 'paused': False, 'queued': 3}
 
 routes = [{'id': '11111111', 'name': 'ATM10', 'address': 'atm10.x.test', 'ports': 'TCP 25567', 'minecraft': True, 'friend': False}]
+used = []    # full access keys that were fetched
 asked = {}   # number: [how often it was looked at, answer]
 
 def new():
@@ -73,6 +74,9 @@ class H(BaseHTTPRequestHandler):
             if mode['v'] == 'readonly': return self.say(401, {})
             if c['title'] == song['title']: song.update({'title': 'Next song', 'queued': 0} if c['do'] == 'skip' else {'paused': c['do'] == 'pause'})
             return self.say(200, {'ok': True})
+        if self.path == '/key/take':
+            i = json.loads(body)['id']; log('key ' + i); t = 'amp' if i not in used else None; used.append(i)
+            return self.say(200, {'token': t})
         if self.path == '/route':
             if mode['v'] == 'readonly': return self.say(429, {})
             c = json.loads(body); q = json.loads(c['body'])

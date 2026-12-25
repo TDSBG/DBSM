@@ -77,7 +77,8 @@ public class Row
 // Talks to AMP through Cloudflare. The access code holds the address and Cloudflare's id and secret; the token is the person's own, from AMP.
 class Panel
 {
-    string url, id, secret, token, name, key;   // name and key: only in a second-level code
+    string url, id, secret, token, name, key, once;   // name and key: only in a second-level code; once: the number of a full access key
+    public string Token { get { return token; } }
     public bool Level2 { get { return key != ""; } }
     public string Domain { get { return Regex.Replace(url, @"^https?://(panel\.)?", ""); } }
 
@@ -87,10 +88,10 @@ class Panel
         if (!code.StartsWith("DBS1.")) throw new Exception("This is not an access code. It starts with DBS1.");
         Dictionary<string, object> d = null;
         try { d = Json(Encoding.UTF8.GetString(Convert.FromBase64String(code.Substring(5)))) as Dictionary<string, object>; } catch (Exception) { }
-        var p = new Panel { url = Text(d, "u"), id = Text(d, "i"), secret = Text(d, "s"), token = token, name = Text(d, "n"), key = Text(d, "k") };
+        var p = new Panel { url = Text(d, "u"), id = Text(d, "i"), secret = Text(d, "s"), token = token, name = Text(d, "n"), key = Text(d, "k"), once = Text(d, "o") };
         if (p.url == "" || p.id == "" || p.secret == "") throw new Exception("The access code is not complete. Copy all of it and try again.");
         if (!Regex.IsMatch(p.url, @"^(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)$")) throw new Exception("The access code has an address that is not safe.");
-        if (token == "" || !Regex.IsMatch(token, @"^[\x21-\x7E]+$")) throw new Exception("Paste your AMP token too. You make it in AMP, under your own account.");
+        if ((token == "" && p.once == "") || !Regex.IsMatch(token, @"^[\x21-\x7E]*$")) throw new Exception("Paste your AMP token too. You make it in AMP, under your own account.");
         return p;
     }
 
@@ -127,6 +128,13 @@ class Panel
         }
     }
 
+    // A full access key brings its AMP token, which the Worker hands out once.
+    public void Fetch()
+    {
+        if (token != "") return;
+        token = Text(Ask("POST", "/key/take", new Dictionary<string, object> { { "id", once } }, true), "token");
+        if (token == "") throw new Exception("This key was already used, or it is older than an hour. Make a new one in the Management Console.");
+    }
     public Song Music() { var j = Ask("GET", "/", null, true); return new Song { Online = Get(j, "online") as bool? == true, Title = Text(j, "title"), Paused = Get(j, "paused") as bool? == true, Queued = (int)Number(j, "queued") }; }
     public int NewestApp(out string sha256) { var j = Ask("GET", "/app", null, true); sha256 = Text(j, "sha256"); return (int)Number(j, "version"); }
     // With the title, so a song that starts just now is not skipped by mistake.
@@ -258,12 +266,12 @@ class Program
     {
         El<Image>("LogoImg").Source = win.Icon = BitmapFrame.Create(Resource("logo.png"), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
         El<Button>("KeySave").Click += (s, e) => Connect();
-        El<Button>("KeyBtn").Click += (s, e) => ShowKeys("");
+        El<Button>("KeyBtn").Click += (s, e) => { if (MayDrop("Change the keys?", "Change keys")) { planned.Clear(); ShowKeys(""); } };
         El<Button>("CheckBtn").Click += (s, e) => { error = ""; Read(); };
         El<ImageBrush>("MusicIcon").ImageSource = Icon("Music bot");
         El<Button>("MusicPause").Click += (s, e) => Order(song.Paused ? "resume" : "pause");
         El<Button>("MusicSkip").Click += (s, e) => Order("skip");
-        win.Closing += (s, e) => { if (planned.Count > 0 && Ask("Close the app?", string.Join("\n", planned.Values.Select(x => x.Name + ": " + When(x) + ".")) + "\n\nThis will not happen if the app is closed, but the players were told.", "Close") != 1) e.Cancel = true; };
+        win.Closing += (s, e) => e.Cancel = !MayDrop("Close the app?", "Close");
         win.Closed += (s, e) => { if (restart) System.Diagnostics.Process.Start(Exe); };
         El<Button>("NewStart").Click += (s, e) => { restart = true; win.Close(); restart = false; };   // closing can be called off
         El<Button>("KeyBack").Click += (s, e) => ShowHome();
@@ -282,6 +290,8 @@ class Program
         new Application().Run(win);
     }
 
+    // A planned stop only happens while the app stays open with the same keys.
+    bool MayDrop(string head, string button) { return planned.Count == 0 || Ask(head, string.Join("\n", planned.Values.Select(x => x.Name + ": " + When(x) + ".")) + "\n\nThis will not happen then, but the players were told.", button) == 1; }
     void ShowHome() { Show("KeyPage", false); Show("Home", true); Show("KeyBtn", true); }
     void ShowKeys(string why)
     {
@@ -296,6 +306,7 @@ class Program
         try
         {
             var p = Panel.Parse(code, token); save.IsEnabled = false; Say("KeyNote", "Checking...", "Dim");
+            await Task.Run(() => p.Fetch()); El<PasswordBox>("TokenBox").Password = token = p.Token;   // kept in the box: if the next step fails, the used key can still be tried again
             var list = await Task.Run(() => p.Servers());
             Directory.CreateDirectory(Path.GetDirectoryName(KeyFile));
             File.WriteAllBytes(KeyFile, ProtectedData.Protect(Encoding.UTF8.GetBytes(Regex.Replace(code, @"\s", "") + "\n" + token.Trim()), null, DataProtectionScope.CurrentUser));

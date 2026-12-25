@@ -1,5 +1,10 @@
 # Changelog
 
+## Version 3
+
+- A full access key from the Management Console works without an AMP token. It can be used once.
+- Changing your keys asks first if a stop or restart is planned.
+
 ## Version 2
 
 - The app is now called DBSM. Your keys stay.
