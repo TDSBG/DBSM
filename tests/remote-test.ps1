@@ -36,6 +36,7 @@ try {
   Paste 'hello'; Expect 'something else is refused' { Name 'KeyNote' } '*starts with DBS1.'; Paste 'DBS1.abc'; Expect 'half a code is refused' { Name 'KeyNote' } '*not complete*'; Paste $good ' '; Expect 'the token is asked for' { Name 'KeyNote' } 'Paste your AMP token too*'
   Paste (New-Key @{ u = 'http://example.com'; i = 'id'; s = 'secret' }); Expect 'an address without encryption is refused' { Name 'KeyNote' } '*not safe*'
   Paste (New-Key @{ u = $url; i = 'id'; s = 'wrong' }); Expect 'Cloudflare refuses' { Name 'KeyNote' } 'The access code does not work*'
+  Paste (New-Key @{ u = $url; i = 'dead'; s = 'secret' }); Expect 'a code that was taken back is not blamed on the token' { "$(Name 'KeyNote') $((El 'KeySave').Current.IsEnabled)" } 'The access code does not work* True'
   Paste $good 'wrong'; Expect 'AMP refuses' { "$(Name 'KeyNote') $((El 'KeySave').Current.IsEnabled)" } 'AMP does not accept your token* True'
   Expect 'nothing was saved, keys went nowhere else' { "$(Test-Path $file) $([IO.File]::ReadAllText($log) -match 'LEAK')" } 'False False'
   Paste $good; Expect 'connected' { Name 'Note' } '1 of 3 running'

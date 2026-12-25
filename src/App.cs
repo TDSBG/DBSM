@@ -119,7 +119,8 @@ class Panel
         {
             int code = (int)a.StatusCode;
             if (code >= 500) throw new Exception("The PC with the servers does not answer. It may be off.");
-            if ((code >= 300 && code < 400) || (a.ContentType ?? "").StartsWith("text/html")) throw new Exception("The access code does not work any more. Ask for a new one.");
+            bool cloudflare = false; if (code == 401) using (var r = new StreamReader(a.GetResponseStream())) cloudflare = r.ReadToEnd().Contains("\"aud\"");   // it refuses a dead code with 401, as AMP does a dead token
+            if (cloudflare || (code >= 300 && code < 400) || (a.ContentType ?? "").StartsWith("text/html")) throw new Exception("The access code does not work any more. Ask for a new one.");
             if (code == 401) throw new Exception("AMP does not accept your token. It may have expired: make a new one in AMP.");
             if (code == 403) throw new Exception("Your AMP account is not allowed to do this.");
             if (code == 429) throw new Exception("Too many requests are waiting. Try again later.");

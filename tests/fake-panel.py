@@ -38,6 +38,7 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith('/mode/'): mode['v'] = self.path[6:]; self.say(200, {}); return False
         if self.path.startswith('/elsewhere'): log('LEAK'); self.say(200, {}); return False
         if mode['v'] == 'down': self.say(502, '<html>', 'text/html'); return False
+        if self.headers.get('CF-Access-Client-Id') == 'dead': self.say(401, {'message': 'Unauthorized.', 'status_code': 401, 'aud': 'x'}); return False
         if self.headers.get('CF-Access-Client-Id') != 'id' or self.headers.get('CF-Access-Client-Secret') != 'secret':
             self.say(302, '', 'text/html', Location='/elsewhere'); return False
         if self.headers.get('Authorization') != 'Bearer amp': self.say(401, {}); return False

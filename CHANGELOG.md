@@ -1,5 +1,9 @@
 # Changelog
 
+## Version 4
+
+- When an access code no longer works, the app says so. It used to blame the AMP token.
+
 ## Version 3
 
 - A full access key from the Management Console works without an AMP token. It can be used once.
