@@ -1,4 +1,4 @@
-// Da Bude Smurt Servers: see the game servers and start, stop or restart them from another PC.
+// DBSM: see the game servers and start, stop or restart them from another PC.
 // Nothing secret is in here: the access code and the AMP token are pasted on the first start.
 using System;
 using System.Collections.Generic;
@@ -23,8 +23,8 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-[assembly: AssemblyTitle("Da Bude Smurt Servers")]
-[assembly: AssemblyProduct("Da Bude Smurt Servers")]
+[assembly: AssemblyTitle("DBSM")]
+[assembly: AssemblyProduct("DBSM")]
 [assembly: AssemblyDescription("Shows, starts and stops the Da Bude Smurt game servers")]
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
@@ -104,7 +104,7 @@ class Panel
     object Ask(string method, string path, object body = null, bool music = false)
     {
         var q = (HttpWebRequest)WebRequest.Create((music ? url.Replace("://panel.", "://music.") : url) + path); bool keys = !music || method == "POST" || path == "/route/list";
-        q.Method = method; q.AllowAutoRedirect = false; q.Timeout = q.ReadWriteTimeout = 20000; q.Accept = "application/json"; q.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate; q.UserAgent = "DaBudeSmurtServers";
+        q.Method = method; q.AllowAutoRedirect = false; q.Timeout = q.ReadWriteTimeout = 20000; q.Accept = "application/json"; q.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate; q.UserAgent = "DBSM";
         if (keys) { q.Headers["Authorization"] = "Bearer " + token; q.Headers[music ? "X-Access-Id" : "CF-Access-Client-Id"] = id; q.Headers[music ? "X-Access-Secret" : "CF-Access-Client-Secret"] = secret; }
         HttpWebResponse a;
         try
@@ -216,7 +216,7 @@ class Program
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attribute, ref int value, int size);
     class Doing { public string Text; public DateTime Until; }
 
-    static readonly string KeyFile = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"), "DaBudeSmurtServers", "key.dat");
+    static readonly string KeyFile = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"), "DaBudeSmurtServers", "key.dat");   // the first name of the app; kept, so nobody has to paste their keys again
     static readonly bool Dark = Equals(Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1), 0);
 
     readonly Window win = Load("window");
@@ -251,7 +251,7 @@ class Program
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             new Program().Run();
         }
-        catch (Exception e) { MessageBox.Show(e.Message, "Da Bude Smurt Servers", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception e) { MessageBox.Show(e.Message, "DBSM", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     void Run()
@@ -471,7 +471,7 @@ class Program
     // $sub: also asks for the first part of an address, if it is not null
     int Ask(string head, string more, string button, string other, ref string sub)
     {
-        var d = Load("question"); d.Owner = win; d.Title = "Da Bude Smurt Servers"; ((TextBlock)d.FindName("Head")).Text = head; int pick = 0;
+        var d = Load("question"); d.Owner = win; d.Title = "DBSM"; ((TextBlock)d.FindName("Head")).Text = head; int pick = 0;
         var info = (TextBlock)d.FindName("Info"); info.Text = more; info.Visibility = Seen(more != "");
         var go = (Button)d.FindName("Go"); go.Content = button; go.Click += (s, e) => { pick = 1; d.Close(); };
         var wait = (Button)d.FindName("Wait"); wait.Content = other; wait.Visibility = Seen(other != ""); wait.Click += (s, e) => { pick = 2; d.Close(); };

@@ -1,8 +1,8 @@
-# Builds "Da Bude Smurt Servers.exe", the app to send to a friend. Its colors and styles come from the Management Console next to this folder.
+# Builds "DBSM.exe", the app to send to a friend. Its colors and styles come from the Management Console next to this folder.
 #   powershell -ExecutionPolicy Bypass -File build.ps1        (close the app first)
 #   powershell -ExecutionPolicy Bypass -File build.ps1 -Release                      publishes the version in version.txt on GitHub: apps that are out there then update themselves.
 #   First raise version.txt, write what is new in CHANGELOG.md, commit and push.
-param([string]$Out = "$PSScriptRoot\Da Bude Smurt Servers.exe", [switch]$Release, [string]$From = "https://github.com/TDSBG/server-remote/releases/download/v{0}/Da.Bude.Smurt.Servers.exe")
+param([string]$Out = "$PSScriptRoot\DBSM.exe", [switch]$Release, [string]$From = "https://github.com/TDSBG/server-remote/releases/download/v{0}/DBSM.exe")
 $ErrorActionPreference = 'Stop'
 $version = [int](Get-Content "$PSScriptRoot\version.txt")
 if ($Release) {

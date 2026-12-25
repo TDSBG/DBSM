@@ -1,4 +1,4 @@
-# Da Bude Smurt Servers
+# DBSM
 
 A small Windows app for friends of Da Bude Smurt: see the game servers and start, stop or restart them from your own PC.
 
@@ -6,7 +6,7 @@ A small Windows app for friends of Da Bude Smurt: see the game servers and start
 
 ## Get the app
 
-1. Download **Da.Bude.Smurt.Servers.exe** from the [latest release](https://github.com/TDSBG/server-remote/releases/latest) and put it in a folder of your own, such as Documents. There is nothing to install.
+1. Download **DBSM.exe** from the [latest release](https://github.com/TDSBG/server-remote/releases/latest) and put it in a folder of your own, such as Documents. There is nothing to install.
 2. Windows may warn you about an unknown publisher, because the app is not signed.
 3. Open it, and paste the access code you were given and an access token from your own AMP account.
 
@@ -30,7 +30,7 @@ The app is of no use without a code. Codes are only given to friends.
 
 The look, the icons and the names of the servers come from the private `game-servers` project next to this folder, so the app cannot be built without it.
 
-- **Build:** `build.ps1` makes `Da Bude Smurt Servers.exe`.
+- **Build:** `build.ps1` makes `DBSM.exe`.
 - **Test:** `tests\remote-test.ps1`, with a made-up panel and a made-up update. Needs Python. Touches nothing real.
 - **Give access:** the friend needs an AMP account of their own, with a role that shows only what they may use. In the Management Console, open Settings, Manage friends, and make a code. Tick "Second level" if they may also give servers an address.
 - **Take it back:** remove the code on the same page, and disable their AMP account.

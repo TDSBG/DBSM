@@ -2,6 +2,7 @@
 
 ## Version 2
 
+- The app is now called DBSM. Your keys stay.
 - The app updates itself. A new version is installed while you use the app and starts the next time you open it.
 - With a second-level code you can give a server its own address, and remove addresses that were added with the app.
 - The music bot has a card, with pause and skip.
