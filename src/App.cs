@@ -36,16 +36,24 @@ class Server
 }
 
 class Song { public bool Online, Paused; public string Title; public int Queued; }
+class Route { public string Id, Name, Address, Ports; public bool Minecraft, Friend; }   // Friend: added with this app, so it may be removed with it
 class Plan { public string Id, Name, Action; public DateTime At; public bool Last; }
 
-// What the console knows about a server, put in by build.ps1.
+// What the console knows about a server, put in by build.ps1. The addresses come from the server PC, through the Worker.
 class Known
 {
-    public string Title, Name, Address, Ports; public bool Minecraft;
+    public string Title, Name, Address = "", Ports = ""; public bool Minecraft;
     public static readonly string[] Lines = Program.Text("servers.txt");
     public static readonly double PcMemory = double.Parse(Lines[0], CultureInfo.InvariantCulture);
-    static readonly List<Known> all = Lines.Skip(1).Select(l => l.Split('\t')).Where(p => p.Length == 5).Select(p => new Known { Title = p[0], Name = p[1], Address = p[2], Ports = p[3], Minecraft = p[4] == "True" }).ToList();
-    public static Known Find(string name) { return all.FirstOrDefault(k => string.Equals(k.Title, name, StringComparison.OrdinalIgnoreCase) || string.Equals(k.Name, name, StringComparison.OrdinalIgnoreCase)) ?? new Known { Title = name, Name = name, Address = "", Ports = "" }; }
+    static readonly List<Known> all = Lines.Skip(1).Select(l => l.Split('\t')).Where(p => p.Length == 3).Select(p => new Known { Title = p[0], Name = p[1], Minecraft = p[2] == "True" }).ToList();
+    public static Known Find(string name) { return all.FirstOrDefault(k => string.Equals(k.Title, name, StringComparison.OrdinalIgnoreCase) || string.Equals(k.Name, name, StringComparison.OrdinalIgnoreCase)) ?? new Known { Title = name, Name = name }; }
+    public static List<Route> Routes;   // null: not known yet
+    public static Route RouteOf(Server s) { var l = Routes; return l == null ? null : l.FirstOrDefault(r => r.Id.Length == 8 && s.Id.StartsWith(r.Id)); }
+    public static Known Of(Server s)
+    {
+        var k = Find(s.Name); var r = RouteOf(s); if (r == null) return k;
+        return new Known { Title = k.Title, Name = k.Name, Address = r.Address, Ports = r.Ports, Minecraft = r.Minecraft };
+    }
 }
 
 // The numbers on a card. They change without building the list again, so the focus stays.
@@ -60,6 +68,7 @@ public class Numbers : INotifyPropertyChanged
 // One card, with the names the console's card uses.
 public class Row
 {
+    public string Id { get; set; } public string RouteText { get; set; } public string RouteTip { get; set; } public Visibility ShowRoute { get; set; }
     public string Name { get; set; } public string Letters { get; set; } public string Status { get; set; } public Brush Color { get; set; } public ImageSource Icon { get; set; } public double IconOpacity { get; set; }
     public string Address { get; set; } public string Ports { get; set; } public string Players { get; set; } public double PlayersShare { get; set; } public string Who { get; set; } public string WhoIcon { get; set; } public Numbers Live { get; set; }
     public Visibility ShowLetters { get; set; } public Visibility ShowAddress { get; set; } public Visibility ShowStart { get; set; } public Visibility ShowStop { get; set; } public Visibility ShowPlayers { get; set; } public Visibility ShowWho { get; set; }
@@ -68,7 +77,9 @@ public class Row
 // Talks to AMP through Cloudflare. The access code holds the address and Cloudflare's id and secret; the token is the person's own, from AMP.
 class Panel
 {
-    string url, id, secret, token;
+    string url, id, secret, token, name, key;   // name and key: only in a second-level code
+    public bool Level2 { get { return key != ""; } }
+    public string Domain { get { return Regex.Replace(url, @"^https?://(panel\.)?", ""); } }
 
     public static Panel Parse(string code, string token)
     {
@@ -76,7 +87,7 @@ class Panel
         if (!code.StartsWith("DBS1.")) throw new Exception("This is not an access code. It starts with DBS1.");
         Dictionary<string, object> d = null;
         try { d = Json(Encoding.UTF8.GetString(Convert.FromBase64String(code.Substring(5)))) as Dictionary<string, object>; } catch (Exception) { }
-        var p = new Panel { url = Text(d, "u"), id = Text(d, "i"), secret = Text(d, "s"), token = token };
+        var p = new Panel { url = Text(d, "u"), id = Text(d, "i"), secret = Text(d, "s"), token = token, name = Text(d, "n"), key = Text(d, "k") };
         if (p.url == "" || p.id == "" || p.secret == "") throw new Exception("The access code is not complete. Copy all of it and try again.");
         if (!Regex.IsMatch(p.url, @"^(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)$")) throw new Exception("The access code has an address that is not safe.");
         if (token == "" || !Regex.IsMatch(token, @"^[\x21-\x7E]+$")) throw new Exception("Paste your AMP token too. You make it in AMP, under your own account.");
@@ -89,10 +100,10 @@ class Panel
     static double Number(object o, string key) { var v = Get(o, key); return v == null ? 0 : Convert.ToDouble(v, CultureInfo.InvariantCulture); }
 
     // No redirects: Cloudflare answers a bad code with one, and the keys must never travel to another address.
-    // $music: the owner's Cloudflare Worker, next to the panel. Its answers are public, so it only gets the keys with a command, to check them at the panel.
+    // $music: the owner's Cloudflare Worker, next to the panel. Most of its answers are public, so it only gets the keys where it has to check them at the panel.
     object Ask(string method, string path, object body = null, bool music = false)
     {
-        var q = (HttpWebRequest)WebRequest.Create((music ? url.Replace("://panel.", "://music.") : url) + path); bool keys = !music || method == "POST";
+        var q = (HttpWebRequest)WebRequest.Create((music ? url.Replace("://panel.", "://music.") : url) + path); bool keys = !music || method == "POST" || path == "/route/list";
         q.Method = method; q.AllowAutoRedirect = false; q.Timeout = q.ReadWriteTimeout = 20000; q.Accept = "application/json"; q.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate; q.UserAgent = "DaBudeSmurtServers";
         if (keys) { q.Headers["Authorization"] = "Bearer " + token; q.Headers[music ? "X-Access-Id" : "CF-Access-Client-Id"] = id; q.Headers[music ? "X-Access-Secret" : "CF-Access-Client-Secret"] = secret; }
         HttpWebResponse a;
@@ -110,15 +121,33 @@ class Panel
             if ((code >= 300 && code < 400) || (a.ContentType ?? "").StartsWith("text/html")) throw new Exception("The access code does not work any more. Ask for a new one.");
             if (code == 401) throw new Exception("AMP does not accept your token. It may have expired: make a new one in AMP.");
             if (code == 403) throw new Exception("Your AMP account is not allowed to do this.");
+            if (code == 429) throw new Exception("Too many requests are waiting. Try again later.");
             if (code >= 400) throw new Exception("AMP refused this (HTTP " + code + ").");
             using (var r = new StreamReader(a.GetResponseStream(), Encoding.UTF8)) { var t = r.ReadToEnd(); return t == "" ? null : Json(t); }
         }
     }
 
     public Song Music() { var j = Ask("GET", "/", null, true); return new Song { Online = Get(j, "online") as bool? == true, Title = Text(j, "title"), Paused = Get(j, "paused") as bool? == true, Queued = (int)Number(j, "queued") }; }
-    public int NewestApp() { return (int)Number(Ask("GET", "/app", null, true), "version"); }
+    public int NewestApp(out string sha256) { var j = Ask("GET", "/app", null, true); sha256 = Text(j, "sha256"); return (int)Number(j, "version"); }
     // With the title, so a song that starts just now is not skipped by mistake.
     public void Command(string what, string title) { Ask("POST", "/command", new Dictionary<string, object> { { "do", what }, { "title", title } }, true); }
+    public List<Route> Routes()
+    {
+        var l = Get(Ask("GET", "/route/list", null, true), "routes") as object[];
+        return l == null ? null : l.Select(r => new Route { Id = Text(r, "id"), Name = Text(r, "name"), Address = Text(r, "address"), Ports = Text(r, "ports"), Minecraft = Get(r, "minecraft") as bool? == true, Friend = Get(r, "friend") as bool? == true }).ToList();
+    }
+    // Asks the server PC to add or remove an address. It checks the signature, so nobody on the way can change or make up a request (routes.ps1 of the console).
+    public string Change(string what, string server, string sub)
+    {
+        var number = Guid.NewGuid().ToString();
+        var body = new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "id", number }, { "name", name }, { "time", DateTimeOffset.UtcNow.ToUnixTimeSeconds() }, { "do", what }, { "server", server }, { "sub", sub } });
+        body = Regex.Replace(body, @"[^\x00-\x7F]", m => "\\u" + ((int)m.Value[0]).ToString("x4"));   // plain letters only: the signature must survive every program on the way
+        using (var h = new HMACSHA256(Encoding.UTF8.GetBytes(key)))
+            Ask("POST", "/route", new Dictionary<string, object> { { "id", number }, { "body", body }, { "sig", string.Concat(h.ComputeHash(Encoding.UTF8.GetBytes(body)).Select(b => b.ToString("x2"))) } }, true);
+        return number;
+    }
+    // null: not finished yet
+    public string Answer(string number, out bool ok) { var j = Ask("GET", "/route?id=" + number, null, true); ok = Get(j, "ok") as bool? == true; return Text(j, "state") == "done" ? Text(j, "text") : null; }
     public void Say(string server, string text) { Ask("POST", "/api/shards/" + server + "/console", new Dictionary<string, object> { { "command", "say " + text } }); }
 
     class Seen { public DateTime At; public int Status = -1, Spikes = -1; public double Worst; public string Why = ""; }
@@ -142,7 +171,7 @@ class Panel
                 if (x.Online > 0) x.Who = string.Join(", ", List(Ask("GET", path + "/users")).Select(u => Text(u, "name")).Where(n => n != "").Distinct());
             }
             catch (Exception) { }
-            if (Known.Find(x.Name).Minecraft) try { Console(x, path); } catch (Exception) { }
+            if (Known.Of(x).Minecraft) try { Console(x, path); } catch (Exception) { }
         }
         return list;
     }
@@ -194,8 +223,11 @@ class Program
     readonly Dictionary<string, Doing> doing = new Dictionary<string, Doing>();
     readonly Dictionary<string, Numbers> live = new Dictionary<string, Numbers>(); readonly Dictionary<string, ImageSource> icons = new Dictionary<string, ImageSource>();
     readonly Dictionary<string, Plan> planned = new Dictionary<string, Plan>();   // a stop or restart the players were told about
-    static readonly int Version = int.Parse(Text("version.txt")[0]); Song song; string sent = ""; bool readingSong; DateTime nextSong, nextVersion, sentUntil;
+    static readonly string Exe = Assembly.GetExecutingAssembly().Location;
+    int version = int.Parse(Text("version.txt")[0]); bool restart; Song song; string sent = ""; bool readingSong; DateTime nextSong, nextVersion, sentUntil;
     Panel panel; List<Server> servers = new List<Server>(); DateTime next, errorUntil; string error = "", shown = ""; bool reading;
+
+    string asked = ""; DateTime askedAt, nextRoutes; bool readingRoutes;   // asked: the number of a request the server PC has not answered yet
 
     static Stream Resource(string name) { return Assembly.GetExecutingAssembly().GetManifestResourceStream(name); }
     public static string[] Text(string name) { using (var r = new StreamReader(Resource(name))) return r.ReadToEnd().Replace("\r", "").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries); }
@@ -232,9 +264,11 @@ class Program
         El<Button>("MusicPause").Click += (s, e) => Order(song.Paused ? "resume" : "pause");
         El<Button>("MusicSkip").Click += (s, e) => Order("skip");
         win.Closing += (s, e) => { if (planned.Count > 0 && Ask("Close the app?", string.Join("\n", planned.Values.Select(x => x.Name + ": " + When(x) + ".")) + "\n\nThis will not happen if the app is closed, but the players were told.", "Close") != 1) e.Cancel = true; };
+        win.Closed += (s, e) => { if (restart) System.Diagnostics.Process.Start(Exe); };
+        El<Button>("NewStart").Click += (s, e) => { restart = true; win.Close(); restart = false; };   // closing can be called off
         El<Button>("KeyBack").Click += (s, e) => ShowHome();
-        El<Button>("KeyForget").Click += (s, e) => { File.Delete(KeyFile); panel = null; planned.Clear(); Clear(); ShowKeys(""); };
-        El<ItemsControl>("List").AddHandler(Button.ClickEvent, new RoutedEventHandler((s, e) => { var b = (Button)e.OriginalSource; if (b.Uid == "copy") Copy(b); else Power((string)b.Tag, b.Uid); }));
+        El<Button>("KeyForget").Click += (s, e) => { File.Delete(KeyFile); panel = null; planned.Clear(); Clear(); NoRoutes(); ShowKeys(""); };
+        El<ItemsControl>("List").AddHandler(Button.ClickEvent, new RoutedEventHandler((s, e) => { var b = (Button)e.OriginalSource; if (b.Uid == "copy") Copy(b); else if (b.Uid == "route") Change((string)b.Tag); else Power((string)b.Tag, b.Uid); }));
         ShowKeys("");
         if (File.Exists(KeyFile)) try
         {
@@ -243,7 +277,7 @@ class Program
         }
         catch (Exception) { ShowKeys("The saved keys cannot be read. Paste them again."); }
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-        timer.Tick += (s, e) => { RunPlans(); if (panel != null && DateTime.Now >= nextSong && win.WindowState != WindowState.Minimized) ReadSong(); if (panel != null && DateTime.Now >= next && win.WindowState != WindowState.Minimized) Read(); };
+        timer.Tick += (s, e) => { RunPlans(); if (panel != null && DateTime.Now >= nextSong && win.WindowState != WindowState.Minimized) ReadSong(); if (panel != null && DateTime.Now >= next && win.WindowState != WindowState.Minimized) Read(); if (panel != null && DateTime.Now >= nextRoutes && win.WindowState != WindowState.Minimized) ReadRoutes(); };
         timer.Start();
         new Application().Run(win);
     }
@@ -265,7 +299,7 @@ class Program
             var list = await Task.Run(() => p.Servers());
             Directory.CreateDirectory(Path.GetDirectoryName(KeyFile));
             File.WriteAllBytes(KeyFile, ProtectedData.Protect(Encoding.UTF8.GetBytes(Regex.Replace(code, @"\s", "") + "\n" + token.Trim()), null, DataProtectionScope.CurrentUser));
-            Clear(); panel = p; servers = list; doing.Clear(); planned.Clear(); nextSong = DateTime.MinValue; error = ""; next = DateTime.Now.AddSeconds(10); El<PasswordBox>("CodeBox").Clear(); El<PasswordBox>("TokenBox").Clear(); ShowHome(); Draw();
+            Clear(); NoRoutes(); panel = p; servers = list; doing.Clear(); planned.Clear(); nextSong = DateTime.MinValue; error = ""; next = DateTime.Now.AddSeconds(10); El<PasswordBox>("CodeBox").Clear(); El<PasswordBox>("TokenBox").Clear(); ShowHome(); Draw();
         }
         catch (Exception e) { Say("KeyNote", e.Message, "fail"); }
         save.IsEnabled = true;
@@ -286,8 +320,31 @@ class Program
         if (readingSong) return;
         readingSong = true; nextSong = DateTime.Now.AddSeconds(DateTime.Now < sentUntil ? 3 : 10); var p = panel;
         try { song = await Task.Run(() => p.Music()); } catch (Exception) { song = null; }
-        if (DateTime.Now >= nextVersion) try { var v = await Task.Run(() => p.NewestApp()); nextVersion = DateTime.Now.AddHours(1); Show("NewVersion", v > Version); } catch (Exception) { nextVersion = DateTime.Now.AddMinutes(10); }
         DrawSong(); readingSong = false;
+        if (DateTime.Now >= nextVersion) { nextVersion = DateTime.Now.AddHours(1); Update(p); }
+    }
+
+    // A new version is put in place while the app runs, and used from the next start. So it never interrupts anything.
+    async void Update(Panel p)
+    {
+        try { File.Delete(Exe + ".old"); } catch (Exception) { }   // the last version; it can still be closing
+        try
+        {
+            string sha256 = ""; int v = await Task.Run(() => p.NewestApp(out sha256)); if (v <= version) return;
+            try { await Task.Run(() => Install(v, sha256)); version = v; Say("NewVersion", "A new version is installed. It is used the next time you open the app.", "ok"); Show("NewStart", true); }
+            catch (Exception) { Say("NewVersion", "There is a newer version of this app, but it could not be installed. It tries again in an hour.", "todo"); }
+            Show("NewRow", true);
+        }
+        catch (Exception) { nextVersion = DateTime.Now.AddMinutes(10); }
+    }
+
+    // The file comes from the release page and its checksum from the owner's Worker, so changing one of them is not enough to get a false program in here.
+    static void Install(int v, string sha256)
+    {
+        byte[] b; using (var w = new WebClient()) b = w.DownloadData(string.Format(Text("version.txt")[1], v));
+        using (var h = SHA256.Create()) if (string.Concat(h.ComputeHash(b).Select(x => x.ToString("x2"))) != sha256) throw new Exception("The file is not the one that was announced.");
+        File.WriteAllBytes(Exe + ".new", b); File.Delete(Exe + ".old"); File.Move(Exe, Exe + ".old");   // Windows lets a running program be renamed, not replaced
+        try { File.Move(Exe + ".new", Exe); } catch (Exception) { File.Move(Exe + ".old", Exe); throw; }
     }
 
     void DrawSong()
@@ -307,6 +364,46 @@ class Program
         Say("MusicNote", "Sent. The bot does it within about 10 seconds.", "Dim"); Show("MusicNote", true);
         try { await Task.Run(() => p.Command(what, title)); nextSong = DateTime.Now.AddSeconds(3); }
         catch (Exception e) { sentUntil = DateTime.Now.AddSeconds(8); Say("MusicNote", e.Message, "fail"); }
+    }
+
+    void NoRoutes() { Known.Routes = null; asked = ""; nextRoutes = DateTime.MinValue; Show("RouteNote", false); }
+    void RouteNote(string text, string color) { Say("RouteNote", text, color); Show("RouteNote", true); }
+
+    async void ReadRoutes()
+    {
+        if (readingRoutes) return;
+        readingRoutes = true; nextRoutes = DateTime.Now.AddSeconds(asked != "" ? 5 : 300); var p = panel; var number = asked;
+        try
+        {
+            bool ok = false; var text = number == "" ? null : await Task.Run(() => p.Answer(number, out ok)); if (p == panel && number == asked && number != "")
+            {
+                if (text == null && DateTime.Now > askedAt.AddMinutes(65)) { text = "The server PC did not answer. It may be off. Try again later."; ok = false; }   // the request is void after an hour
+                if (text != null) { asked = ""; RouteNote(text, ok ? "ok" : "fail"); }
+            }
+            if (asked == "") { var l = await Task.Run(() => p.Routes()); if (p == panel) { Known.Routes = l; if (servers.Count > 0) Draw(); } }
+        }
+        catch (Exception) { if (p == panel && asked != "sending") nextRoutes = DateTime.Now.AddSeconds(asked != "" ? 5 : 30); }
+        readingRoutes = false;
+    }
+
+    async void Change(string id)
+    {
+        var s = servers.FirstOrDefault(x => x.Id == id); if (s == null || asked != "") return;
+        var p = panel; var r = Known.RouteOf(s); var name = Known.Find(s.Name).Name; string sub = "";
+        if (r == null)
+        {
+            sub = Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-"); if (sub.Length > 30) sub = sub.Substring(0, 30); sub = sub.Trim('-');
+            if (Ask("Add an address for " + name + "?", "The server PC opens the ports of this server to the internet, and players join with this address. Players on all servers may be disconnected for about 2 seconds.", "Add address", "", ref sub) != 1) return;
+        }
+        else if (!r.Friend || Ask("Remove the address of " + name + "?", "Players cannot join with " + r.Address + " any more. The server itself stays in AMP. Players on all servers may be disconnected for about 2 seconds.", "Remove address") != 1) return;
+        asked = "sending"; nextRoutes = DateTime.MaxValue; RouteNote("Sending...", "Dim"); Draw();
+        try
+        {
+            var number = await Task.Run(() => r == null ? p.Change("add", s.Id, sub) : p.Change("remove", r.Name, "")); if (p != panel) return;
+            asked = number; askedAt = DateTime.Now; nextRoutes = DateTime.Now.AddSeconds(5); RouteNote(name + ": sent. The server PC does this within about 5 minutes. It also happens if you close the app.", "Dim");
+        }
+        catch (Exception e) { if (p != panel) return; asked = ""; nextRoutes = DateTime.Now.AddSeconds(30); RouteNote(name + ": " + e.Message, "fail"); }
+        if (servers.Count > 0) Draw();
     }
 
     static string When(Plan p) { return (p.Action == "stop" ? "Stops" : "Restarts") + " in " + Math.Max(1, (int)Math.Ceiling((p.At - DateTime.Now).TotalMinutes)) + " min"; }
@@ -338,23 +435,25 @@ class Program
         var en = CultureInfo.InvariantCulture;
         var rows = servers.Select(s =>
         {
-            var k = Known.Find(s.Name); string color, text = Look(s, out color); bool up = text == "Running", down = text == "Stopped" || text == "Failed";
+            var k = Known.Of(s); string color, text = Look(s, out color); bool up = text == "Running", down = text == "Stopped" || text == "Failed";
             Plan plan; if (up && planned.TryGetValue(s.Id, out plan)) { text = When(plan); color = "todo"; }
             Numbers n; if (!live.TryGetValue(s.Id, out n)) live[s.Id] = n = new Numbers();
             n.Memory = (s.Memory / 1024).ToString("0.0", en) + " GB"; n.Share = 100 * s.Memory / Known.PcMemory; n.Processor = Math.Min(100, Math.Round(s.Cpu)); n.ShowUse = Seen(up && s.Memory > 0);
             n.Lag = s.Spikes <= 0 ? "None" : s.Spikes + (s.Spikes == 1 ? " spike" : " spikes"); n.Longest = s.Spikes <= 0 ? "" : "longest " + (s.Worst / 1000).ToString("0.0", en) + " s";
             n.LagColor = (Brush)win.FindResource(s.Spikes > 0 ? "ctodo" : "cText"); n.ShowLag = Seen(up && s.Spikes >= 0); n.Changed();
             ImageSource icon; if (!icons.TryGetValue(k.Name, out icon)) icons[k.Name] = icon = Icon(k.Name);
-            bool why = down && s.Why != "";
+            bool why = down && s.Why != ""; var route = Known.RouteOf(s);
             return new Row
             {
+                Id = s.Id, RouteText = route == null ? "Add address" : "Remove address", RouteTip = route == null ? "Open this server to players, with an address of its own" : "Close this server to players from the internet",
+                ShowRoute = Seen(panel.Level2 && Known.Routes != null && asked == "" && (route == null || route.Friend)),
                 Name = k.Name, Letters = Letters(k.Name), Status = text, Color = (Brush)win.FindResource("c" + color), Icon = icon, IconOpacity = up ? 1 : 0.5, ShowLetters = Seen(icon == null), Live = n,
                 Address = k.Address, ShowAddress = Seen(k.Address != ""), Ports = k.Ports, ShowStart = Seen(down), ShowStop = Seen(up),
                 Players = s.Max > 0 ? s.Online + " of " + s.Max : s.Online.ToString(), PlayersShare = s.Max > 0 ? 100.0 * s.Online / s.Max : 0, ShowPlayers = Seen(up && (s.Max > 0 || s.Online > 0)),   // many games cannot count players and say 0
                 Who = why ? "Why it stopped: " + s.Why : "Online: " + s.Who, WhoIcon = why ? "\uE7BA" : "\uE716", ShowWho = Seen(why || (up && s.Who != ""))
             };
         }).ToList();
-        var now = string.Join("\n", rows.Select(r => string.Join("|", r.Name, r.Status, r.Players, r.Who, r.ShowWho)));
+        var now = string.Join("\n", rows.Select(r => string.Join("|", r.Name, r.Status, r.Players, r.Who, r.ShowWho, r.Address, r.RouteText, r.ShowRoute)));
         if (now != shown) { shown = now; El<ItemsControl>("List").ItemsSource = rows; }   // only when something changed, so the focus stays
         if (error != "" && DateTime.Now < errorUntil) { Say("State", "Problem", "fail"); Say("Note", error, "Text"); return; }
         Say("State", "Connected", "ok"); Say("Note", rows.Count == 0 ? "Your AMP account does not show any server." : rows.Count(r => r.ShowStop == Visibility.Visible) + " of " + rows.Count + " running", "Dim");
@@ -368,14 +467,23 @@ class Program
     }
 
     // 0 = cancel, 1 = $button, 2 = $other
-    int Ask(string head, string more, string button, string other = "")
+    int Ask(string head, string more, string button, string other = "") { string none = null; return Ask(head, more, button, other, ref none); }
+    // $sub: also asks for the first part of an address, if it is not null
+    int Ask(string head, string more, string button, string other, ref string sub)
     {
         var d = Load("question"); d.Owner = win; d.Title = "Da Bude Smurt Servers"; ((TextBlock)d.FindName("Head")).Text = head; int pick = 0;
         var info = (TextBlock)d.FindName("Info"); info.Text = more; info.Visibility = Seen(more != "");
         var go = (Button)d.FindName("Go"); go.Content = button; go.Click += (s, e) => { pick = 1; d.Close(); };
         var wait = (Button)d.FindName("Wait"); wait.Content = other; wait.Visibility = Seen(other != ""); wait.Click += (s, e) => { pick = 2; d.Close(); };
         if (other != "") go.Style = (Style)d.FindResource(typeof(Button));   // only one button stands out
-        ((Button)d.FindName("Cancel")).Focus(); d.ShowDialog(); return pick;
+        ((Button)d.FindName("Cancel")).Focus();
+        var box = (TextBox)d.FindName("Sub");
+        if (sub != null)
+        {
+            ((UIElement)d.FindName("SubRow")).Visibility = Visibility.Visible; ((TextBlock)d.FindName("SubEnd")).Text = "." + panel.Domain;
+            box.TextChanged += (s, e) => go.IsEnabled = Regex.IsMatch(box.Text, @"\A[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?\z"); go.IsEnabled = false; box.Text = sub; box.SelectAll(); box.Focus();
+        }
+        d.ShowDialog(); if (sub != null) sub = box.Text; return pick;
     }
 
     async void Power(string server, string action)

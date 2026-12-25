@@ -1,5 +1,5 @@
-# A made-up AMP behind a made-up Cloudflare. Usage: fake-panel.py PORT LOGFILE
-import datetime, json, sys, time
+# A made-up AMP behind a made-up Cloudflare. Usage: fake-panel.py PORT LOGFILE NEWAPP
+import datetime, hashlib, hmac, json, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ids = ['11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333333']
@@ -7,6 +7,12 @@ names = ['All The Mods 10', 'My Game \u0416', 'SkyFactory 4']
 status = {ids[0]: 25, ids[1]: 0, ids[2]: 0}
 mode = {'v': ''}
 song = {'online': True, 'title': 'Bad Boys', 'paused': False, 'queued': 3}
+
+routes = [{'id': '11111111', 'name': 'ATM10', 'address': 'atm10.x.test', 'ports': 'TCP 25567', 'minecraft': True, 'friend': False}]
+asked = {}   # number: [how often it was looked at, answer]
+
+def new():
+    with open(sys.argv[3], 'rb') as f: return f.read()
 
 def log(text):
     for _ in range(50):
@@ -39,7 +45,15 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path in ('/', '/app'):   # the owner's Worker: public, so no keys may come along
             if self.headers.get('Authorization') or self.headers.get('CF-Access-Client-Secret') or self.headers.get('X-Access-Secret'): log('LEAK')
-            return self.say(200, {'version': 1 if mode['v'] != 'new' else 99} if self.path == '/app' else song)
+            return self.say(200, {'version': 99 if mode['v'] in ('new', 'false') else 1, 'sha256': hashlib.sha256(new() if mode['v'] == 'new' else b'other').hexdigest()} if self.path == '/app' else song)
+        if self.path == '/release/99':   # GitHub: gets no keys either
+            if self.headers.get('Authorization') or self.headers.get('CF-Access-Client-Secret'): log('LEAK')
+            self.send_response(200); self.send_header('Content-Length', str(len(new()))); self.end_headers(); return self.wfile.write(new())
+        if self.path == '/route/list': return self.say(200, {'routes': routes}) if self.headers.get('X-Access-Secret') == 'secret' else self.say(401, {})
+        if self.path.startswith('/route?id='):
+            if self.headers.get('Authorization'): log('LEAK')
+            a = asked.get(self.path[10:]); a[0] += 1
+            return self.say(200, {'state': 'waiting', 'ok': False, 'text': ''} if a[0] == 1 else {'state': 'done', 'ok': a[1] != 'No.', 'text': a[1]})
         if not self.ok(): return
         p = self.path.split('?')[0].split('/')
         if len(p) == 3: return self.say(200, [{'id': i, 'displayName': n, 'suspended': n == 'SkyFactory 4'} for i, n in zip(ids, names)])
@@ -58,6 +72,15 @@ class H(BaseHTTPRequestHandler):
             c = json.loads(body); log('music ' + c['do'] + ' ' + str(self.headers.get('X-Access-Secret') == 'secret' and self.headers.get('Authorization') == 'Bearer amp'))
             if mode['v'] == 'readonly': return self.say(401, {})
             if c['title'] == song['title']: song.update({'title': 'Next song', 'queued': 0} if c['do'] == 'skip' else {'paused': c['do'] == 'pause'})
+            return self.say(200, {'ok': True})
+        if self.path == '/route':
+            if mode['v'] == 'readonly': return self.say(429, {})
+            c = json.loads(body); q = json.loads(c['body'])
+            good = hmac.new(b'key', c['body'].encode(), hashlib.sha256).hexdigest() == c['sig'] and q['id'] == c['id'] and q['name'] == 'Al\u017e' and c['body'].isascii() and abs(q['time'] - time.time()) < 60
+            log('route %s %s %s %s' % (q['do'], q['server'], q['sub'], good))
+            if q['do'] == 'add': routes.append({'id': q['server'][:8], 'name': 'My Game', 'address': q['sub'] + '.x.test', 'ports': 'UDP 7777', 'minecraft': False, 'friend': True})
+            else: routes[:] = [r for r in routes if r['name'] != q['server']]
+            asked[c['id']] = [0, 'My Game is ready.' if q['do'] == 'add' else 'The address of My Game is removed.']
             return self.say(200, {'ok': True})
         if not self.ok(): return
         if mode['v'] == 'readonly': return self.say(403, {})

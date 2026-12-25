@@ -1,0 +1,14 @@
+# Changelog
+
+## Version 2
+
+- The app updates itself. A new version is installed while you use the app and starts the next time you open it.
+- With a second-level code you can give a server its own address, and remove addresses that were added with the app.
+- The music bot has a card, with pause and skip.
+- The app can warn players 5 minutes before a stop or restart.
+- A stopped server shows why it stopped.
+- The addresses of the servers are no longer in the program file. The app gets them online with your keys.
+
+## Version 1
+
+- See the servers, and start, stop or restart them.

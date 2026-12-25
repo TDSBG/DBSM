@@ -1,10 +1,37 @@
 # Da Bude Smurt Servers
 
-A small Windows app for a friend: see the game servers, and start, stop or restart them from any PC. It works through the panel's address and needs an access code and an AMP token. It looks like the Management Console. The program holds no key; it does hold the names, icons and join addresses of the servers, taken from `game-servers` when it is built, so build it again after adding a server.
+A small Windows app for friends of Da Bude Smurt: see the game servers and start, stop or restart them from your own PC.
 
-- **Build:** `build.ps1` makes `Da Bude Smurt Servers.exe`. It takes its look from `game-servers` next to this folder.
-- **Give access:** your friend needs an AMP account of their own, with a role that shows only what they may use. In the Management Console, open Settings, Manage friends, make an access code and send it to them privately. In the app they paste that code and an access token they made in AMP themselves.
-- **Take it back:** take the code back on the same page, and disable their AMP account.
-- **New version:** `build.ps1 -Release` raises the number in `version.txt` and tells the apps that are out there, so they show a notice. Send the new file yourself.
-- **Music:** the song, pause and skip go through the Cloudflare Worker of `game-servers`, which checks the friend's keys at the panel.
-- **Test:** `tests\remote-test.ps1`, with a made-up panel. Touches nothing real.
+![The app with made-up servers](docs/app.png)
+
+## Get the app
+
+1. Download **Da.Bude.Smurt.Servers.exe** from the [latest release](https://github.com/TDSBG/server-remote/releases/latest) and put it in a folder of your own, such as Documents. There is nothing to install.
+2. Windows may warn you about an unknown publisher, because the app is not signed.
+3. Open it, and paste the access code you were given and an access token from your own AMP account.
+
+The app is of no use without a code. Codes are only given to friends.
+
+## What it does
+
+- Shows players, memory, processor and lag of each server, and why a server stopped.
+- Starts, stops and restarts servers. It can warn the players first.
+- Shows what the music bot plays, with pause and skip.
+- With a second-level code: gives a server its own address.
+- Updates itself. See the [changelog](CHANGELOG.md).
+
+## Safety
+
+- The program holds no keys and no addresses of the servers. Your keys are encrypted by Windows, on your PC only.
+- An update is only installed if its checksum matches the one the owner announced in a different place than GitHub.
+- What you may do is decided by your AMP account. The owner can take a code back at any time.
+
+## For the owner
+
+The look, the icons and the names of the servers come from the private `game-servers` project next to this folder, so the app cannot be built without it.
+
+- **Build:** `build.ps1` makes `Da Bude Smurt Servers.exe`.
+- **Test:** `tests\remote-test.ps1`, with a made-up panel and a made-up update. Needs Python. Touches nothing real.
+- **Give access:** the friend needs an AMP account of their own, with a role that shows only what they may use. In the Management Console, open Settings, Manage friends, and make a code. Tick "Second level" if they may also give servers an address.
+- **Take it back:** remove the code on the same page, and disable their AMP account.
+- **Publish a version:** raise `version.txt`, write what is new in `CHANGELOG.md`, commit and push. Then run `build.ps1 -Release`. It makes the release on GitHub and tells the apps that are out there.

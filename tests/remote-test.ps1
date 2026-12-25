@@ -7,12 +7,15 @@ $script:bad = 0; $A = [Windows.Automation.AutomationElement]; $p = $fake = $null
 function Find($prop, $value) { $root.FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition $prop, $value)) }
 function El($id) { Find $A::AutomationIdProperty $id }
 function Name($id) { $e = El $id; if ($e) { $e.Current.Name } }
-function Press($e) { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
-function Button($in, $text) { $in.FindFirst('Descendants', (New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $text), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)))) }
+# Waits for the button: the list is built again when something changes.
+function Press([scriptblock]$find) { for ($n = 0; $n -lt 80 -and -not ($e = & $find); $n++) { Start-Sleep -Milliseconds 100 }; $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+function Button($in, $text) { if ($in) { $in.FindFirst('Descendants', (New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $text), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)))) } }
+function Count($text) { $root.FindAll('Descendants', (New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $text), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)))).Count }
 function Dialog { Find $A::ControlTypeProperty ([Windows.Automation.ControlType]::Window) }
 function Answer($text) {
   for ($n = 0; $n -lt 50 -and -not (Dialog); $n++) { Start-Sleep -Milliseconds 100 }
-  $d = Dialog; $script:asked = @($d.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join ' '; Press (Button $d $text)
+  for ($n = 0; $n -lt 50 -and -not (Button (Dialog) $text); $n++) { Start-Sleep -Milliseconds 100 }
+  $script:asked = @((Dialog).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join ' '; Press { Button (Dialog) $text }
 }
 function Expect($what, [scriptblock]$get, $want, $seconds = 8) {
   $end = (Get-Date).AddSeconds($seconds); do { $got = try { "$(& $get)" } catch { "$_" }; if ($got -like $want) { break }; Start-Sleep -Milliseconds 100 } while ((Get-Date) -lt $end)
@@ -20,12 +23,12 @@ function Expect($what, [scriptblock]$get, $want, $seconds = 8) {
 }
 function Open-App { $script:p = Start-Process "$box\app.exe" -PassThru; for ($n = 0; $n -lt 100 -and $p.MainWindowHandle -eq [IntPtr]::Zero; $n++) { Start-Sleep -Milliseconds 100; $p.Refresh() }; $script:root = $A::FromHandle($p.MainWindowHandle) }
 function Set-Mode($m) { [void](Invoke-RestMethod "$url/mode/$m") }
-function Paste($code, $token = 'amp') { foreach ($b in @('CodeBox', $code), @('TokenBox', $token)) { (El $b[0]).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($b[1]) }; Press (El 'KeySave') }
+function Paste($code, $token = 'amp') { foreach ($b in @('CodeBox', $code), @('TokenBox', $token)) { (El $b[0]).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($b[1]) }; Press { El 'KeySave' } }
 function New-Key($h) { 'DBS1.' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($h | ConvertTo-Json -Compress))) }
 $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0; $l.Start(); $port = $l.LocalEndpoint.Port; $l.Stop(); $url = "http://127.0.0.1:$port"
 try {
-  & "$app\build.ps1" -Out "$box\app.exe"
-  $fake = Start-Process python "`"$PSScriptRoot\fake-panel.py`" $port `"$log`"" -WindowStyle Hidden -PassThru; for ($n = 0; $n -lt 50; $n++) { try { Set-Mode 'on'; break } catch { Start-Sleep -Milliseconds 100 } }
+  & "$app\build.ps1" -Out "$box\app.exe" -From "$url/release/{0}"; [IO.File]::WriteAllBytes("$box\new.exe", ([IO.File]::ReadAllBytes("$box\app.exe") + 1))   # one byte more is still the same program
+  $fake = Start-Process python "`"$PSScriptRoot\fake-panel.py`" $port `"$log`" `"$box\new.exe`"" -WindowStyle Hidden -PassThru; for ($n = 0; $n -lt 50; $n++) { try { Set-Mode 'on'; break } catch { Start-Sleep -Milliseconds 100 } }
   $env:LOCALAPPDATA = "$box\local"; $file = "$box\local\DaBudeSmurtServers\key.dat"; $good = New-Key @{ u = $url; i = 'id'; s = 'secret' }
   Open-App; Expect 'first start asks for a key' { [bool](El 'CodeBox') } 'True'
   Paste 'hello'; Expect 'something else is refused' { Name 'KeyNote' } '*starts with DBS1.'; Paste 'DBS1.abc'; Expect 'half a code is refused' { Name 'KeyNote' } '*not complete*'; Paste $good ' '; Expect 'the token is asked for' { Name 'KeyNote' } 'Paste your AMP token too*'
@@ -35,28 +38,47 @@ try {
   Expect 'nothing was saved, keys went nowhere else' { "$(Test-Path $file) $([IO.File]::ReadAllText($log) -match 'LEAK')" } 'False False'
   Paste $good; Expect 'connected' { Name 'Note' } '1 of 3 running'
   Expect 'the numbers' { @('ATM10', "My Game $([char]0x0416)", '1 of 10', '8.7 GB', '2%', '2 spikes', 'longest 14.3 s', 'Online: Alex', 'TCP 25567', 'Suspended' | Where-Object { Find $A::NameProperty $_ }).Count } '10'
-  Expect 'one Start button: none for a suspended server' { $root.FindAll('Descendants', (New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Start'), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)))).Count } '1'
+  Expect 'one Start button: none for a suspended server' { Count 'Start' } '1'
   Expect 'the music card' { "$(Name 'MusicTitle'), $(Name 'MusicState'), $(Name 'MusicNext'), $([bool](El 'NewVersion'))" } 'Bad Boys, Playing, 3 songs queued, False'
   Expect 'the key is saved encrypted' { $t = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($file)); "$($t.Length -gt 100) $($t -match 'DBS1|amp')" } 'True False'
   if ($Shot) {
     Add-Type -Namespace T -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);'
     $r = $root.Current.BoundingRectangle; $b = New-Object Drawing.Bitmap ([int]$r.Width), ([int]$r.Height); $g = [Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc(); [void][T.W]::PrintWindow($p.MainWindowHandle, $dc, 2); $g.ReleaseHdc($dc); $b.Save($Shot)
   }
-  Press (Button $root 'Stop'); Answer 'Cancel'; Expect 'stop asks, and names the players' { $asked } '*Stop ATM10?*Playing now: Alex. They will be disconnected.*'; Expect 'cancel sends nothing' { [IO.File]::ReadAllText($log) } ''
-  Press (Button $root 'Restart'); Answer 'Restart now'; Expect 'restart' { [IO.File]::ReadAllText($log) } 'restart 1*'; Expect 'says so' { [bool](Find $A::NameProperty 'Restarting...') } 'True'
-  Press (Button $root 'Start'); Expect 'start needs no question' { [IO.File]::ReadAllText($log) } '*start 2*'; Expect 'both run' { Name 'Note' } '2 of 3 running' 25
-  Press (Button $root 'Stop'); Answer 'Stop now'; Expect 'why it stopped' { [bool](Find $A::NameProperty 'Why it stopped: It ran out of memory. Give it more memory in AMP.') } 'True' 25; Press (Button $root 'Start'); Expect 'and running again' { Name 'Note' } '2 of 3 running' 25
-  Press (El 'MusicPause'); Expect 'pause the music, with the keys' { "$([IO.File]::ReadAllText($log)) $(Name 'MusicState') $(Name 'MusicPause')" } '*music pause True* Paused Go on'
-  Press (El 'MusicPause'); Expect 'go on' { "$(Name 'MusicState') $((El 'MusicSkip').Current.IsEnabled)" } 'Playing True'; Press (El 'MusicSkip'); Expect 'skip' { "$(Name 'MusicTitle'), $(Name 'MusicNext')" } 'Next song, Nothing queued'
-  Press (Button $root 'Stop'); Answer 'Warn, then wait 5 min'; Expect 'the players are warned' { "$([IO.File]::ReadAllText($log)) $([bool](Find $A::NameProperty 'Stops in 5 min'))" } '*console 1 say The server stops in 5 minutes.* True'
-  $stops = [regex]::Matches([IO.File]::ReadAllText($log), '(?m)^stop 1').Count; Press (Button $root 'Stop'); Answer 'Call it off'; Expect 'called off, nothing stopped' { "$([IO.File]::ReadAllText($log)) $([bool](Find $A::NameProperty 'Stops in 5 min')) $([regex]::Matches([IO.File]::ReadAllText($log), '(?m)^stop 1').Count - $stops)" } '*console 1 say The stop is called off.* False 0'
-  Set-Mode 'readonly'; Press (Button $root 'Restart'); Answer 'Warn, then wait 5 min'; Expect 'no right to warn: nothing planned' { "$(Name 'Note') $([bool](Find $A::NameProperty 'Restarts in 5 min'))" } 'The players could not be warned, so nothing was done.* False'
-  Press (El 'MusicSkip'); Expect 'music refused: says why' { Name 'MusicNote' } 'AMP does not accept your token*'
-  Press (Button $root 'Stop'); Answer 'Stop now'; Expect 'a key without the right' { Name 'Note' } 'ATM10: Your AMP account is not allowed to do this.'
-  Set-Mode 'down'; Press (El 'CheckBtn'); Expect 'the PC is off: no buttons left' { "$(Name 'Note') $([bool](Button $root 'Stop'))" } 'The PC with the servers does not answer* False' 25
+  Expect 'a normal code cannot change addresses' { "$([bool](Find $A::NameProperty 'atm10.x.test')) $([bool](Button $root 'Add address'))" } 'True False'
+  Press { Button $root 'Stop' }; Answer 'Cancel'; Expect 'stop asks, and names the players' { $asked } '*Stop ATM10?*Playing now: Alex. They will be disconnected.*'; Expect 'cancel sends nothing' { [IO.File]::ReadAllText($log) } ''
+  Press { Button $root 'Restart' }; Answer 'Restart now'; Expect 'restart' { [IO.File]::ReadAllText($log) } 'restart 1*'; Expect 'says so' { [bool](Find $A::NameProperty 'Restarting...') } 'True'
+  Press { Button $root 'Start' }; Expect 'start needs no question' { [IO.File]::ReadAllText($log) } '*start 2*'; Expect 'both run' { Name 'Note' } '2 of 3 running' 25
+  Press { Button $root 'Stop' }; Answer 'Stop now'; Expect 'why it stopped' { [bool](Find $A::NameProperty 'Why it stopped: It ran out of memory. Give it more memory in AMP.') } 'True' 25; Press { Button $root 'Start' }; Expect 'and running again' { Name 'Note' } '2 of 3 running' 25
+  Press { El 'MusicPause' }; Expect 'pause the music, with the keys' { "$([IO.File]::ReadAllText($log)) $(Name 'MusicState') $(Name 'MusicPause')" } '*music pause True* Paused Go on'
+  Press { El 'MusicPause' }; Expect 'go on' { "$(Name 'MusicState') $((El 'MusicSkip').Current.IsEnabled)" } 'Playing True'; Press { El 'MusicSkip' }; Expect 'skip' { "$(Name 'MusicTitle'), $(Name 'MusicNext')" } 'Next song, Nothing queued'
+  Press { Button $root 'Stop' }; Answer 'Warn, then wait 5 min'; Expect 'the players are warned' { "$([IO.File]::ReadAllText($log)) $([bool](Find $A::NameProperty 'Stops in 5 min'))" } '*console 1 say The server stops in 5 minutes.* True'
+  $stops = [regex]::Matches([IO.File]::ReadAllText($log), '(?m)^stop 1').Count; Press { Button $root 'Stop' }; Answer 'Call it off'; Expect 'called off, nothing stopped' { "$([IO.File]::ReadAllText($log)) $([bool](Find $A::NameProperty 'Stops in 5 min')) $([regex]::Matches([IO.File]::ReadAllText($log), '(?m)^stop 1').Count - $stops)" } '*console 1 say The stop is called off.* False 0'
+  Set-Mode 'readonly'; Press { Button $root 'Restart' }; Answer 'Warn, then wait 5 min'; Expect 'no right to warn: nothing planned' { "$(Name 'Note') $([bool](Find $A::NameProperty 'Restarts in 5 min'))" } 'The players could not be warned, so nothing was done.* False'
+  Press { El 'MusicSkip' }; Expect 'music refused: says why' { Name 'MusicNote' } 'AMP does not accept your token*'
+  Press { Button $root 'Stop' }; Answer 'Stop now'; Expect 'a key without the right' { Name 'Note' } 'ATM10: Your AMP account is not allowed to do this.'
+  Set-Mode 'down'; Press { El 'CheckBtn' }; Expect 'the PC is off: no buttons left' { "$(Name 'Note') $([bool](Button $root 'Stop'))" } 'The PC with the servers does not answer* False' 25
   [void]$p.CloseMainWindow(); Expect 'closes' { $p.HasExited } 'True'
-  Set-Mode 'new'; Open-App; Expect 'a newer version is announced' { [bool](El 'NewVersion') } 'True'; Expect 'the next start needs no key' { Name 'Note' } '2 of 3 running'
-  Press (El 'KeyBtn'); Press (El 'KeyForget'); Expect 'remove the key' { Test-Path $file } 'False'
+  $old = (Get-Item "$box\app.exe").Length; Set-Mode 'false'; Open-App; Expect 'a false file is not installed' { "$(Name 'NewVersion') $((Get-Item "$box\app.exe").Length - $old) $(Test-Path "$box\app.exe.new") $([bool](El 'NewStart'))" } '*could not be installed* 0 False False'; [void]$p.CloseMainWindow(); [void]$p.WaitForExit(5000)
+  Set-Mode 'new'; Open-App; Expect 'a new version installs itself' { "$(Name 'NewVersion') $((Get-Item "$box\app.exe").Length - $old)" } 'A new version is installed* 1'
+  Set-Mode 'on'; Press { El 'NewStart' }; Expect 'the old one closes' { $p.HasExited } 'True'
+  Expect 'the new one opens' { $script:p = Get-Process app -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$box\app.exe" -and $_.MainWindowHandle -ne [IntPtr]::Zero }; [bool]$p } 'True'; $script:root = $A::FromHandle($p.MainWindowHandle)
+  Expect 'and works' { "$(Name 'Note') $([bool](El 'NewStart'))" } '2 of 3 running False'; [void]$p.CloseMainWindow(); [void]$p.WaitForExit(5000); Open-App; Expect 'the old file is cleaned up' { Test-Path "$box\app.exe.old" } 'False'
+  Expect 'the next start needs no key' { Name 'Note' } '2 of 3 running'
+  Press { El 'KeyBtn' }; Press { El 'KeyForget' }; Expect 'remove the key' { Test-Path $file } 'False'
+  Paste (New-Key @{ u = $url; i = 'id'; s = 'secret'; n = "Al$([char]0x017E)"; k = 'key' }); Expect 'a second-level code: only where there is no address' { Count 'Add address' } '2'
+  Set-Mode 'readonly'; Press { Button $root 'Add address' }; Answer 'Add address'; Expect 'refused: says why' { "$(Name 'RouteNote') $([bool](Button $root 'Add address'))" } '*Too many requests are waiting* True'; Set-Mode 'on'
+  Press { Button $root 'Add address' }; for ($n = 0; $n -lt 50 -and -not (El 'Sub'); $n++) { Start-Sleep -Milliseconds 100 }
+  if ($Shot) { Start-Sleep 1; $r = (Dialog).Current.BoundingRectangle; $b = New-Object Drawing.Bitmap ([int]$r.Width), ([int]$r.Height); $g = [Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc(); [void][T.W]::PrintWindow([IntPtr](Dialog).Current.NativeWindowHandle, $dc, 2); $g.ReleaseHdc($dc); $b.Save(($Shot -replace '\.png$', '-ask.png')) }
+  $v = (El 'Sub').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern); Expect 'suggests the name' { $v.Current.Value } 'my-game'
+  $v.SetValue('No good'); Expect 'a bad address cannot be sent' { (Button (Dialog) 'Add address').Current.IsEnabled } 'False'
+  $v.SetValue('mine'); Answer 'Add address'; Expect 'the request is signed' { [IO.File]::ReadAllText($log) } '*route add 22222222-2222-2222-2222-222222222222 mine True*'
+  Expect 'one at a time' { "$(Name 'RouteNote') $([bool](Button $root 'Add address'))" } '*sent. The server PC does this* False'
+  Expect 'done, and on the card' { "$(Name 'RouteNote') $([bool](Find $A::NameProperty 'mine.x.test'))" } 'My Game is ready. True' 40
+  if ($Shot) { $r = $root.Current.BoundingRectangle; $b = New-Object Drawing.Bitmap ([int]$r.Width), ([int]$r.Height); $g = [Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc(); [void][T.W]::PrintWindow($p.MainWindowHandle, $dc, 2); $g.ReleaseHdc($dc); $b.Save(($Shot -replace '\.png$', '-two.png')) }
+  Expect 'only that one can be removed' { Count 'Remove address' } '1'
+  Press { Button $root 'Remove address' }; Answer 'Remove address'; Expect 'removed' { "$([IO.File]::ReadAllText($log)) $(Name 'RouteNote') $([bool](Find $A::NameProperty 'mine.x.test'))" } '*route remove My Game  True* is removed. False' 25
+  Expect 'the keys went nowhere else' { [IO.File]::ReadAllText($log) -match 'LEAK' } 'False'
 
 } catch { $bad++; "FAIL stopped: $_ $($_.InvocationInfo.PositionMessage)" } finally {
   if ($p -and -not $p.HasExited) { $p.Kill() }; if ($fake -and -not $fake.HasExited) { $fake.Kill() }; Start-Sleep 1; Remove-Item $box -Recurse -Force -ErrorAction SilentlyContinue

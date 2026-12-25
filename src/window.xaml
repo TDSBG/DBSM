@@ -25,7 +25,8 @@
           <TextBlock x:Name="State" Text="Connecting..." FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.LiveSetting="Polite"/>
           <TextBlock x:Name="Note" Style="{StaticResource Dim}" VerticalAlignment="Center"/>
         </DockPanel>
-        <TextBlock x:Name="NewVersion" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,12" Foreground="$($c.todo)" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" Text="There is a newer version of this app. Ask for it where you got this one."/>
+        <DockPanel x:Name="NewRow" DockPanel.Dock="Top" Margin="0,0,0,12" Visibility="Collapsed"><Button x:Name="NewStart" DockPanel.Dock="Right" Content="Restart now" Style="{StaticResource Small}" Visibility="Collapsed" ToolTip="Close the app and open the new version"/><TextBlock x:Name="NewVersion" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/></DockPanel>
+        <TextBlock x:Name="RouteNote" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
           <ItemsControl x:Name="List" Focusable="False" AutomationProperties.Name="The servers"><!--CARD--></ItemsControl>
           <Border x:Name="MusicCard" Style="{StaticResource Card}" Visibility="Collapsed" AutomationProperties.Name="Music bot"><StackPanel>

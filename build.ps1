@@ -1,32 +1,44 @@
 # Builds "Da Bude Smurt Servers.exe", the app to send to a friend. Its colors and styles come from the Management Console next to this folder.
 #   powershell -ExecutionPolicy Bypass -File build.ps1        (close the app first)
-#   powershell -ExecutionPolicy Bypass -File build.ps1 -Release                      a new version: apps that are out there then say so
-param([string]$Out = "$PSScriptRoot\Da Bude Smurt Servers.exe", [switch]$Release)
+#   powershell -ExecutionPolicy Bypass -File build.ps1 -Release                      publishes the version in version.txt on GitHub: apps that are out there then update themselves.
+#   First raise version.txt, write what is new in CHANGELOG.md, commit and push.
+param([string]$Out = "$PSScriptRoot\Da Bude Smurt Servers.exe", [switch]$Release, [string]$From = "https://github.com/TDSBG/server-remote/releases/download/v{0}/Da.Bude.Smurt.Servers.exe")
 $ErrorActionPreference = 'Stop'
+$version = [int](Get-Content "$PSScriptRoot\version.txt")
+if ($Release) {
+  $notes = [regex]::Match(([IO.File]::ReadAllText("$PSScriptRoot\CHANGELOG.md") -replace "`r"), "(?ms)^## Version $version\n(.+?)(?=^## |\z)").Groups[1].Value.Trim()
+  if (-not $notes) { throw "Write what is new under '## Version $version' in CHANGELOG.md first." }
+  $head = git -C $PSScriptRoot rev-parse HEAD
+  if ((git -C $PSScriptRoot status --porcelain -uno) -or "$(git -C $PSScriptRoot ls-remote origin refs/heads/main)" -notlike "$head*") { throw 'Commit and push everything first, so that the release matches the code on GitHub.' }
+  $tag = "$(git -C $PSScriptRoot ls-remote origin "refs/tags/v$version")"
+  if ($tag -and $tag -notlike "$head*") { throw "Version $version is already published. Raise version.txt." }
+}
 $console = Join-Path (Split-Path $PSScriptRoot) 'game-servers\src'; $src = "$PSScriptRoot\src"
 $tmp = Join-Path $env:TEMP "server-remote-build-$PID"; [void](New-Item -ItemType Directory $tmp)
 try {
   $text = [IO.File]::ReadAllText("$console\server-manager.ps1") -replace "`r"
   $styles = [regex]::Match($text, '(?s)<Window\.Resources>.*?</Window\.Resources>').Value; $looks = [regex]::Matches($text, "@\{ (Bg='#[^}]+) \}")
   if (-not $styles -or $looks.Count -ne 2) { throw 'The look was not found in server-manager.ps1.' }
-  # The console's own server card, without what only the owner's PC can do: the menu and the Cloudflare note.
+  # The console's own server card, without what only the owner's PC can do: the menu and the Cloudflare note. In the menu's place: the button of second-level codes.
+  $route = '<Button Uid="route" Style="{StaticResource Small}" Tag="{Binding Id}" Content="{Binding RouteText}" ToolTip="{Binding RouteTip}" Visibility="{Binding ShowRoute}" AutomationProperties.HelpText="{Binding Name}"/>'
   $card = [regex]::Match($text, '(?s)(?<=x:Name="List" AutomationProperties\.Name="Your servers">)<ItemsControl\.ItemTemplate>.*?</ItemsControl\.ItemTemplate>').Value
-  foreach ($r in @('<Button Uid="more"[^>]*/>', ''), @('<TextBlock Text="&#xE753;"[^>]*/>', ''), @('<TextBlock Text="\{Binding CfNote\}"[^>]*/>', ''), @('(?=Uid="copy")', 'Visibility="{Binding ShowAddress}" '), @("this PC's memory", "the server PC's memory")) {
+  foreach ($r in @('<Button Uid="more"[^>]*/>', $route), @('<TextBlock Text="&#xE753;"[^>]*/>', ''), @('<TextBlock Text="\{Binding CfNote\}"[^>]*/>', ''), @("this PC's memory", "the server PC's memory")) {
     if ([regex]::Matches($card, $r[0]).Count -ne 1) { throw "The server card of the console changed: $($r[0])" }; $card = $card -replace $r
   }
-  # What the console knows about each server: its name in AMP, its name here, the join address, the ports, and if it is Minecraft. First the PC's memory in MB.
+  # What the console knows about each server: its name in AMP, its name here, and if it is Minecraft. First the PC's memory in MB.
+  # Not the join addresses: everybody can download the app. It asks for them online, with the friend's keys.
   . "$console\templates.ps1"; $AppDir = Split-Path $console; . "$console\common.ps1"; $info = Get-Content "$AppDir\website.json" -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ }; $icons = @()
   $lines = @("$([int]((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1MB))") + @(Read-Servers | Group-Object Name | ForEach-Object {
-    $g = $_.Group; $n = $_.Name; $sub = $g.Subdomain | Where-Object { $_ } | Select-Object -First 1; $title = $info | Where-Object Name -eq $n | ForEach-Object Title
+    $g = $_.Group; $n = $_.Name; $title = $info | Where-Object Name -eq $n | ForEach-Object Title
     if (Test-Path "$AppDir\icons\$n.png") { $icons += "$AppDir\icons\$n.png" }
-    @($(if ($title) { $title } else { $n }), $n, (Get-JoinAddress $sub (Get-SrvKind $g[0]) $g[0].Port $Domain), (Format-Ports $g), [bool]($g | Where-Object { Test-Minecraft $_ })) -join "`t"
+    @($(if ($title) { $title } else { $n }), $n, [bool]($g | Where-Object { Test-Minecraft $_ })) -join "`t"
   })
   [IO.File]::WriteAllLines("$tmp\servers.txt", $lines)
   # Why a server stopped: the console's own list of causes.
   $rules = [regex]::Match([IO.File]::ReadAllText("$console\amp.ps1"), '(?s)\$rules = \[ordered\]@\{(.*?)\n  \}').Groups[1].Value
   $causes = @([regex]::Matches($rules, "(?m)^\s*'([^']+)' = '([^']+)'") | ForEach-Object { "$($_.Groups[1].Value)`t$($_.Groups[2].Value -replace '\bThis PC\b', 'The server PC' -replace '\bthis PC\b', 'the server PC')" }); if ($causes.Count -lt 5) { throw 'The causes were not found in amp.ps1.' }
   [IO.File]::WriteAllLines("$tmp\causes.txt", $causes)
-  $version = [int](Get-Content "$PSScriptRoot\version.txt") + [int][bool]$Release; [IO.File]::WriteAllText("$tmp\version.txt", "$version")
+  [IO.File]::WriteAllText("$tmp\version.txt", "$version`n$From")
   Copy-Item (Join-Path (Split-Path $PSScriptRoot) 'discord-music-bot\branding\avatar.png') "$tmp\Music bot.png"; $icons += "$tmp\Music bot.png"
   $files = @(); $i = 0
   foreach ($look in 'dark', 'light') {   # in the order server-manager.ps1 has them
@@ -39,8 +51,8 @@ try {
       [IO.File]::WriteAllText("$tmp\$w-$look.xaml", $x); $files += "$tmp\$w-$look.xaml"
     }
   }
-  # The program goes to other people, so nothing private may be in it. The join addresses in servers.txt are the only thing it knows about the servers.
-  $all = ($files + "$src\App.cs" | ForEach-Object { [IO.File]::ReadAllText($_) }) -join "`n"
+  # The program goes to other people, so nothing private may be in it. 
+  $all = ($files + "$src\App.cs" + "$tmp\servers.txt" | ForEach-Object { [IO.File]::ReadAllText($_) }) -join "`n"
   if ($all -match '(?i)dabudesmurt\.|\b(?!127\.0\.0\.1|1\.0\.0\.0)\d{1,3}(\.\d{1,3}){3}\b|[a-z0-9._-]+@[a-z0-9-]+\.[a-z]+|\\Users\\|github') { throw "Something private is in the app: $($Matches[0])" }
 
   Add-Type -AssemblyName System.Drawing
@@ -55,6 +67,11 @@ try {
     /reference:PresentationFramework.dll /reference:PresentationCore.dll /reference:WindowsBase.dll /reference:System.Xaml.dll /reference:System.Security.dll /reference:System.Web.Extensions.dll `
     ($files | ForEach-Object { "/resource:$_,$(Split-Path $_ -Leaf)" }) ($icons | ForEach-Object { "/resource:$_,icon $(Split-Path $_ -Leaf)" }) "/resource:$tmp\servers.txt,servers.txt" "/resource:$tmp\causes.txt,causes.txt" "/resource:$tmp\version.txt,version.txt" "/resource:$tmp\logo.png,logo.png" "$src\App.cs"
   if ($LASTEXITCODE) { throw 'Build failed.' }
-  if ($Release) { Send-Worker 'app' @{ version = $version }; [IO.File]::WriteAllText("$PSScriptRoot\version.txt", "$version") }
+  if ($Release) {   # the file first: apps look for it as soon as the version is announced. Safe to run again if it stopped halfway
+    $asset = "$tmp\$(Split-Path $From -Leaf)"; Copy-Item $Out $asset; [IO.File]::WriteAllText("$tmp\notes.md", $notes)
+    if ($tag) { gh release upload "v$version" $asset --clobber --repo TDSBG/server-remote } else { gh release create "v$version" $asset --repo TDSBG/server-remote --target $head --title "Version $version" --notes-file "$tmp\notes.md" }
+    if ($LASTEXITCODE) { throw 'Publishing on GitHub failed. Nothing was announced.' }
+    Send-Worker 'app' @{ version = $version; sha256 = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower() }
+  }
   "Built $Out, version $version ($([int]((Get-Item $Out).Length / 1KB)) KB)"
 } finally { Remove-Item $tmp -Recurse -Force }

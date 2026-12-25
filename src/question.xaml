@@ -8,6 +8,10 @@
       <TextBlock x:Name="Head" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
     </DockPanel>
     <TextBlock x:Name="Info" TextWrapping="Wrap" LineHeight="21" Margin="76,6,24,0"/>
+    <StackPanel x:Name="SubRow" Margin="76,12,24,0" Visibility="Collapsed">
+      <DockPanel><TextBlock x:Name="SubEnd" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0"/><TextBox x:Name="Sub" MaxLength="30" AutomationProperties.Name="Address" AutomationProperties.HelpText="Small letters, numbers and dashes"/></DockPanel>
+      <TextBlock Text="Small letters, numbers and dashes." Style="{StaticResource Dim}" Margin="0,4,0,0"/>
+    </StackPanel>
     <Border Background="$($c.Card)" BorderBrush="$($c.Soft)" BorderThickness="0,1,0,0" Padding="24,14" Margin="0,20,0,0">
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button x:Name="Wait" Style="{StaticResource Orange}" Margin="0,0,8,0" Visibility="Collapsed"/><Button x:Name="Go" Style="{StaticResource Orange}"/><Button x:Name="Cancel" Content="Cancel" IsCancel="True" Margin="8,0,0,0"/></StackPanel>
     </Border>
