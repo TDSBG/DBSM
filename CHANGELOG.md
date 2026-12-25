@@ -1,5 +1,9 @@
 # Changelog
 
+## Version 6
+
+- New button at the top: Panel opens the AMP panel in your browser.
+
 ## Version 5
 
 - Start, stop and restart always reach the server you pressed, also when two servers have the same name.

@@ -79,6 +79,7 @@ class Panel
 {
     string url, id, secret, token, name, key, once;   // name and key: only in a second-level code; once: the number of a full access key
     public string Token { get { return token; } }
+    public string Url { get { return url; } }
     public bool Level2 { get { return key != ""; } }
     public string Domain { get { return Regex.Replace(url, @"^https?://(panel\.)?", ""); } }
 
@@ -269,6 +270,7 @@ class Program
         El<Image>("LogoImg").Source = win.Icon = BitmapFrame.Create(Resource("logo.png"), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
         El<Button>("KeySave").Click += (s, e) => Connect();
         El<Button>("KeyBtn").Click += (s, e) => { if (MayDrop("Change the keys?", "Change keys")) { planned.Clear(); ShowKeys(""); } };
+        El<Button>("PanelBtn").Click += (s, e) => { try { System.Diagnostics.Process.Start(panel.Url); } catch (Exception x) { Say("Note", "The browser could not be opened. " + x.Message, "Text"); } };   // Parse only lets web addresses through
         El<Button>("CheckBtn").Click += (s, e) => { error = ""; Read(); };
         El<ImageBrush>("MusicIcon").ImageSource = Icon("Music bot");
         El<Button>("MusicPause").Click += (s, e) => Order(song.Paused ? "resume" : "pause");
@@ -294,11 +296,11 @@ class Program
 
     // A planned stop only happens while the app stays open with the same keys.
     bool MayDrop(string head, string button) { return planned.Count == 0 || Ask(head, string.Join("\n", planned.Values.Select(x => x.Name + ": " + When(x) + ".")) + "\n\nThis will not happen then, but the players were told.", button) == 1; }
-    void ShowHome() { Show("KeyPage", false); Show("Home", true); Show("KeyBtn", true); }
+    void ShowHome() { Show("KeyPage", false); Show("Home", true); Show("KeyBtn", true); Show("PanelBtn", true); }
     void ShowKeys(string why)
     {
         El<PasswordBox>("CodeBox").Clear(); El<PasswordBox>("TokenBox").Clear(); Say("KeyNote", why, "fail"); El<Button>("KeySave").IsEnabled = true;
-        Show("KeyPage", true); Show("Home", false); Show("KeyBtn", false); Show("KeyBack", panel != null); Show("KeyForget", panel != null); El<PasswordBox>("CodeBox").Focus();
+        Show("KeyPage", true); Show("Home", false); Show("KeyBtn", false); Show("PanelBtn", false); Show("KeyBack", panel != null); Show("KeyForget", panel != null); El<PasswordBox>("CodeBox").Focus();
     }
     void Clear() { servers = new List<Server>(); shown = ""; El<ItemsControl>("List").ItemsSource = null; }
 

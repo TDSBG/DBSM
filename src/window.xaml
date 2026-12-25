@@ -5,6 +5,7 @@
   <DockPanel>
     <Border DockPanel.Dock="Top" Background="#000000" BorderBrush="$($c.Accent)" BorderThickness="0,0,0,3" Padding="24,8"><DockPanel>
       <Button x:Name="KeyBtn" DockPanel.Dock="Right" Style="{StaticResource Small}" Foreground="#FFFFFF" Padding="14,7" FontSize="14" AutomationProperties.Name="Change keys" Visibility="Collapsed" ToolTip="Use other keys, or remove yours from this PC"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8D7;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Keys"/></StackPanel></Button>
+      <Button x:Name="PanelBtn" DockPanel.Dock="Right" Style="{StaticResource Small}" Foreground="#FFFFFF" Padding="14,7" FontSize="14" Margin="0,0,8,0" AutomationProperties.Name="Open the panel" Visibility="Collapsed" ToolTip="Open the AMP panel in your browser. You sign in there yourself"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A7;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Panel"/></StackPanel></Button>
       <StackPanel Orientation="Horizontal"><Image x:Name="LogoImg" Width="56" Height="56" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Da Bude Smurt"/><TextBlock Text="Management Console" Foreground="#FFFFFF" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" Margin="14,0,0,0"/></StackPanel>
     </DockPanel></Border>
     <Grid Margin="24,16">

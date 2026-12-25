@@ -17,6 +17,7 @@ The app is of no use without a code. Codes are only given to friends.
 - Shows players, memory, processor and lag of each server, and why a server stopped.
 - Starts, stops and restarts servers. It can warn the players first.
 - Shows what the music bot plays, with pause and skip.
+- Opens the AMP panel in your browser.
 - With a second-level code: gives a server its own address.
 - Updates itself. See the [changelog](CHANGELOG.md).
 
