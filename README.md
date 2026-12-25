@@ -6,7 +6,7 @@ A small Windows app for friends of Da Bude Smurt: see the game servers and start
 
 ## Get the app
 
-1. Download **DBSM.exe** from the [latest release](https://github.com/TDSBG/server-remote/releases/latest) and put it in a folder of your own, such as Documents. There is nothing to install.
+1. Download **DBSM.exe** from the [latest release](https://github.com/TDSBG/DBSM/releases/latest) and put it in a folder of your own, such as Documents. There is nothing to install.
 2. Windows may warn you about an unknown publisher, because the app is not signed.
 3. Open it, and paste the access code you were given and an access token from your own AMP account.
 

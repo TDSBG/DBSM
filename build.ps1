@@ -2,7 +2,7 @@
 #   powershell -ExecutionPolicy Bypass -File build.ps1        (close the app first)
 #   powershell -ExecutionPolicy Bypass -File build.ps1 -Release                      publishes the version in version.txt on GitHub: apps that are out there then update themselves.
 #   First raise version.txt, write what is new in CHANGELOG.md, commit and push.
-param([string]$Out = "$PSScriptRoot\DBSM.exe", [switch]$Release, [string]$From = "https://github.com/TDSBG/server-remote/releases/download/v{0}/DBSM.exe")
+param([string]$Out = "$PSScriptRoot\DBSM.exe", [switch]$Release, [string]$From = "https://github.com/TDSBG/DBSM/releases/download/v{0}/DBSM.exe")
 $ErrorActionPreference = 'Stop'
 $version = [int](Get-Content "$PSScriptRoot\version.txt")
 if ($Release) {
@@ -69,7 +69,7 @@ try {
   if ($LASTEXITCODE) { throw 'Build failed.' }
   if ($Release) {   # the file first: apps look for it as soon as the version is announced. Safe to run again if it stopped halfway
     $asset = "$tmp\$(Split-Path $From -Leaf)"; Copy-Item $Out $asset; [IO.File]::WriteAllText("$tmp\notes.md", $notes)
-    if ($tag) { gh release upload "v$version" $asset --clobber --repo TDSBG/server-remote } else { gh release create "v$version" $asset --repo TDSBG/server-remote --target $head --title "Version $version" --notes-file "$tmp\notes.md" }
+    if ($tag) { gh release upload "v$version" $asset --clobber --repo TDSBG/DBSM } else { gh release create "v$version" $asset --repo TDSBG/DBSM --target $head --title "Version $version" --notes-file "$tmp\notes.md" }
     if ($LASTEXITCODE) { throw 'Publishing on GitHub failed. Nothing was announced.' }
     Send-Worker 'app' @{ version = $version; sha256 = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower() }
   }
