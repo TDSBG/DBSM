@@ -118,6 +118,7 @@ class Panel
         using (a)
         {
             int code = (int)a.StatusCode;
+            if (music && code == 500) throw new Exception("The service behind this app does not answer right now. Try again in a minute.");
             if (code >= 500) throw new Exception("The PC with the servers does not answer. It may be off.");
             bool cloudflare = false; if (code == 401) using (var r = new StreamReader(a.GetResponseStream())) cloudflare = r.ReadToEnd().Contains("\"aud\"");   // it refuses a dead code with 401, as AMP does a dead token
             if (cloudflare || (code >= 300 && code < 400) || (a.ContentType ?? "").StartsWith("text/html")) throw new Exception("The access code does not work any more. Ask for a new one.");
@@ -277,7 +278,7 @@ class Program
         El<Button>("NewStart").Click += (s, e) => { restart = true; win.Close(); restart = false; };   // closing can be called off
         El<Button>("KeyBack").Click += (s, e) => ShowHome();
         El<Button>("KeyForget").Click += (s, e) => { File.Delete(KeyFile); panel = null; planned.Clear(); Clear(); NoRoutes(); ShowKeys(""); };
-        El<ItemsControl>("List").AddHandler(Button.ClickEvent, new RoutedEventHandler((s, e) => { var b = (Button)e.OriginalSource; if (b.Uid == "copy") Copy(b); else if (b.Uid == "route") Change((string)b.Tag); else Power((string)b.Tag, b.Uid); }));
+        El<ItemsControl>("List").AddHandler(Button.ClickEvent, new RoutedEventHandler((s, e) => { var b = (Button)e.OriginalSource; if (b.Uid == "copy") Copy(b); else if (b.Uid == "route") Change((string)b.Tag); else Power(((Row)b.DataContext).Id, b.Uid); }));
         ShowKeys("");
         if (File.Exists(KeyFile)) try
         {
@@ -350,11 +351,13 @@ class Program
         catch (Exception) { nextVersion = DateTime.Now.AddMinutes(10); }
     }
 
+    static string Hash(byte[] b) { using (var h = SHA256.Create()) return string.Concat(h.ComputeHash(b).Select(x => x.ToString("x2"))); }
     // The file comes from the release page and its checksum from the owner's Worker, so changing one of them is not enough to get a false program in here.
     static void Install(int v, string sha256)
     {
+        if (File.Exists(Exe) && Hash(File.ReadAllBytes(Exe)) == sha256) return;   // another open copy of the app already did it, and keeps the .old file in use
         byte[] b; using (var w = new WebClient()) b = w.DownloadData(string.Format(Text("version.txt")[1], v));
-        using (var h = SHA256.Create()) if (string.Concat(h.ComputeHash(b).Select(x => x.ToString("x2"))) != sha256) throw new Exception("The file is not the one that was announced.");
+        if (Hash(b) != sha256) throw new Exception("The file is not the one that was announced.");
         File.WriteAllBytes(Exe + ".new", b); File.Delete(Exe + ".old"); File.Move(Exe, Exe + ".old");   // Windows lets a running program be renamed, not replaced
         try { File.Move(Exe + ".new", Exe); } catch (Exception) { File.Move(Exe + ".old", Exe); throw; }
     }
@@ -498,10 +501,10 @@ class Program
         d.ShowDialog(); if (sub != null) sub = box.Text; return pick;
     }
 
-    async void Power(string server, string action)
+    async void Power(string id, string action)   // by id: two servers can have the same name
     {
-        var s = servers.FirstOrDefault(x => Known.Find(x.Name).Name == server); if (s == null) return;
-        var name = action == "stop" ? "Stop" : "Restart"; var p = panel; Plan plan;
+        var s = servers.FirstOrDefault(x => x.Id == id); if (s == null) return;
+        var server = Known.Find(s.Name).Name; var name = action == "stop" ? "Stop" : "Restart"; var p = panel; Plan plan;
         if (planned.TryGetValue(s.Id, out plan))
         {
             int pick = Ask(server + ": " + When(plan).ToLower(), "The players were told.", name + " now", "Call it off");

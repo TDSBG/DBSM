@@ -1,5 +1,11 @@
 # Changelog
 
+## Version 5
+
+- Start, stop and restart always reach the server you pressed, also when two servers have the same name.
+- Two open windows of the app no longer block each other's update.
+- When the service behind the app does not answer, the app says so. A full access key then no longer looks used.
+
 ## Version 4
 
 - When an access code no longer works, the app says so. It used to blame the AMP token.
