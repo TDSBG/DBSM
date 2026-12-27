@@ -238,6 +238,7 @@ class Program
     int version = int.Parse(Text("version.txt")[0]); bool restart; Song song; string sent = ""; bool readingSong; DateTime nextSong, nextVersion, sentUntil;
     Panel panel; List<Server> servers = new List<Server>(); DateTime next, errorUntil; string error = "", shown = ""; bool reading;
 
+    string trusted = "";   // the panel address the person said yes to: a false code must not get the AMP token
     string asked = ""; DateTime askedAt, nextRoutes; bool readingRoutes;   // asked: the number of a request the server PC has not answered yet
 
     static Stream Resource(string name) { return Assembly.GetExecutingAssembly().GetManifestResourceStream(name); }
@@ -285,7 +286,7 @@ class Program
         if (File.Exists(KeyFile)) try
         {
             var t = Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(KeyFile), null, DataProtectionScope.CurrentUser)).Split('\n');
-            panel = Panel.Parse(t[0], t[1]); ShowHome();
+            panel = Panel.Parse(t[0], t[1]); trusted = panel.Url; ShowHome();
         }
         catch (Exception) { ShowKeys("The saved keys cannot be read. Paste them again."); }
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -309,7 +310,9 @@ class Program
         var save = El<Button>("KeySave"); string code = El<PasswordBox>("CodeBox").Password, token = El<PasswordBox>("TokenBox").Password;
         try
         {
-            var p = Panel.Parse(code, token); save.IsEnabled = false; Say("KeyNote", "Checking...", "Dim");
+            var p = Panel.Parse(code, token); Say("KeyNote", "", "Dim");
+            if (p.Url != trusted && Ask("Send your keys to " + new Uri(p.Url).Host + "?", "Your access code leads to this address, and your AMP token goes there. Only continue if you know it as the address of the server owner. If you are not sure, ask them first.", "Send keys") != 1) return;
+            trusted = p.Url; save.IsEnabled = false; Say("KeyNote", "Checking...", "Dim");
             await Task.Run(() => p.Fetch()); El<PasswordBox>("TokenBox").Password = token = p.Token;   // kept in the box: if the next step fails, the used key can still be tried again
             var list = await Task.Run(() => p.Servers());
             Directory.CreateDirectory(Path.GetDirectoryName(KeyFile));

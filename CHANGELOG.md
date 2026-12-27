@@ -1,5 +1,10 @@
 # Changelog
 
+## Version 7
+
+- Before your keys go to a new address, the app shows the address and asks. So a false access code cannot take your AMP token.
+- Access codes made from now on work for a year, and full access keys for a day.
+
 ## Version 6
 
 - New button at the top: Panel opens the AMP panel in your browser.

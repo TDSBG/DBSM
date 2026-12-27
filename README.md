@@ -25,7 +25,8 @@ The app is of no use without a code. Codes are only given to friends.
 
 - The program holds no keys and no addresses of the servers. Your keys are encrypted by Windows, on your PC only.
 - An update is only installed if its checksum matches the one the owner announced in a different place than GitHub.
-- What you may do is decided by your AMP account. The owner can take a code back at any time.
+- Before your keys go to a new address, the app shows it and asks. Say no if you do not know the address.
+- An access code works for a year. What you may do is decided by your AMP account. The owner can take a code back at any time.
 
 ## For the owner
 
@@ -34,6 +35,6 @@ The look, the icons and the names of the servers come from the private `game-ser
 - **Build:** `build.ps1` makes `DBSM.exe`.
 - **Test:** `tests\remote-test.ps1`, with a made-up panel and a made-up update. Needs Python. Touches nothing real.
 - **Give access:** the friend needs an AMP account of their own, with a role that shows only what they may use. In the Management Console, open Settings, Manage friends, and make a code. Tick "Second level" if they may also give servers an address.
-- **Full access for yourself:** on the same page, tick "Full access key" and paste a new token from your own AMP account. The app on your other PC then needs only this key. It works once, within an hour.
+- **Full access for yourself:** on the same page, tick "Full access key" and paste a new token from your own AMP account. The app on your other PC then needs only this key. It works once, within an hour, and lets the app in for 24 hours.
 - **Take it back:** remove the code on the same page, and disable their AMP account.
 - **Publish a version:** raise `version.txt`, write what is new in `CHANGELOG.md`, commit and push. Then run `build.ps1 -Release`. It makes the release on GitHub and tells the apps that are out there.
