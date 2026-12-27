@@ -9,16 +9,28 @@
       <StackPanel Orientation="Horizontal"><Image x:Name="LogoImg" Width="56" Height="56" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Da Bude Smurt"/><TextBlock Text="Management Console" Foreground="#FFFFFF" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" Margin="14,0,0,0"/></StackPanel>
     </DockPanel></Border>
     <Grid Margin="24,16">
-      <StackPanel x:Name="KeyPage" MaxWidth="480" VerticalAlignment="Center" Visibility="Collapsed">
-        <TextBlock Text="Connect to the servers" FontSize="20" FontWeight="SemiBold"/>
-        <TextBlock Style="{StaticResource Dim}" Margin="0,4,0,14" Text="You only do this once. Windows stores both encrypted on this PC. Do not pass them on."/>
-        <Label Content="_Access code (you got it together with this app)" Target="{Binding ElementName=CodeBox}"/>
-        <PasswordBox x:Name="CodeBox" AutomationProperties.Name="Access code"/>
-        <Label Content="Your AMP _token (from your own AMP account; not needed with a full access key)" Target="{Binding ElementName=TokenBox}" Margin="0,12,0,0"/>
-        <PasswordBox x:Name="TokenBox" AutomationProperties.Name="Your AMP token"/>
-        <TextBlock x:Name="KeyNote" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
-        <StackPanel Orientation="Horizontal" Margin="0,14,0,0"><Button x:Name="KeySave" Content="Connect" IsDefault="True" Style="{StaticResource Orange}"/><Button x:Name="KeyBack" Content="Cancel" Margin="8,0,0,0"/><Button x:Name="KeyForget" Content="Remove my keys" Margin="8,0,0,0"/></StackPanel>
-      </StackPanel>
+      <ScrollViewer x:Name="KeyPage" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="Collapsed">
+        <Border Style="{StaticResource Card}" Width="560" Padding="24,20" Margin="0" VerticalAlignment="Center"><StackPanel>
+          <DockPanel Margin="0,0,0,16">
+            <Border Style="{StaticResource IconBox}"><TextBlock Text="&#xE8D7;" Style="{StaticResource Glyph}"/></Border>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="Connect to the servers" FontSize="20" FontWeight="SemiBold"/>
+              <TextBlock Style="{StaticResource Dim}" Margin="0,2,0,0" Text="Windows keeps your keys encrypted on this PC. Do not pass them on."/>
+            </StackPanel>
+          </DockPanel>
+          <Label Content="_Access code" FontWeight="SemiBold" Padding="0" Target="{Binding ElementName=CodeBox}"/>
+          <TextBlock Style="{StaticResource Dim}" Margin="0,2,0,8" Text="You got it from the server owner. It starts with DBS1."/>
+          <PasswordBox x:Name="CodeBox" AutomationProperties.Name="Access code" AutomationProperties.HelpText="You got it from the server owner. It starts with DBS1."/>
+          <Label Content="AMP _token" FontWeight="SemiBold" Padding="0" Target="{Binding ElementName=TokenBox}" Margin="0,14,0,0"/>
+          <TextBlock Style="{StaticResource Dim}" Margin="0,2,0,8" Text="You make it in AMP, under your own account. With a full access key, leave this empty."/>
+          <PasswordBox x:Name="TokenBox" AutomationProperties.Name="Your AMP token" AutomationProperties.HelpText="You make it in AMP, under your own account. With a full access key, leave this empty."/>
+          <TextBlock x:Name="KeyNote" FontSize="13" TextWrapping="Wrap" Margin="0,10,0,10" AutomationProperties.LiveSetting="Polite"/>
+          <Border Style="{StaticResource Row}" Padding="0,16,0,0"><DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="KeySave" Content="Connect" IsDefault="True" Style="{StaticResource Orange}"/><Button x:Name="KeyBack" Content="Cancel" Margin="8,0,0,0"/></StackPanel>
+            <Button x:Name="KeyForget" Content="Remove my keys" HorizontalAlignment="Left"/>
+          </DockPanel></Border>
+        </StackPanel></Border>
+      </ScrollViewer>
       <DockPanel x:Name="Home">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
           <Button x:Name="CheckBtn" DockPanel.Dock="Right" Content="Check now" Style="{StaticResource Small}" ToolTip="Read all servers again"/>

@@ -1,5 +1,9 @@
 # Changelog
 
+## Version 8
+
+- New look for the screen where you paste your keys. The text about the AMP token is no longer cut off.
+
 ## Version 7
 
 - Before your keys go to a new address, the app shows the address and asks. So a false access code cannot take your AMP token.
