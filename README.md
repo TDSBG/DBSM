@@ -1,8 +1,9 @@
-# DBSM
+<p align="center"><img src="docs/banner.png" alt="DBSM: see, start and stop our game servers from your own PC" width="100%"></p>
+<p align="center">A small Windows app for friends of Da Bude Smurt.</p>
+<p align="center"><a href="https://github.com/TDSBG/DBSM/releases/latest"><img src="https://img.shields.io/github/v/release/TDSBG/DBSM?style=flat-square&label=latest&color=F06C08&labelColor=17181A" alt="Latest release"></a> <img src="https://img.shields.io/badge/for-Windows-F06C08?style=flat-square&labelColor=17181A" alt="for: Windows"> <img src="https://img.shields.io/badge/install-not_needed-F06C08?style=flat-square&labelColor=17181A" alt="install: not needed"> <img src="https://img.shields.io/badge/updates-by_itself-F06C08?style=flat-square&labelColor=17181A" alt="updates: by itself"></p>
+<p align="center"><a href="https://github.com/TDSBG/DBSM/releases/latest"><b>Download</b></a> · <a href="#what-it-does">What it does</a> · <a href="#safety">Safety</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://dabudesmurt.me">Website</a> · <a href="https://discord.gg/jWZazVEz7Y">Discord</a></p>
 
-A small Windows app for friends of Da Bude Smurt: see the game servers and start, stop or restart them from your own PC.
-
-![The app with made-up servers](docs/app.png)
+<p align="center"><img src="docs/app.png" alt="The app with made-up servers" width="760"></p>
 
 ## Get the app
 
@@ -10,16 +11,19 @@ A small Windows app for friends of Da Bude Smurt: see the game servers and start
 2. Windows may warn you about an unknown publisher, because the app is not signed.
 3. Open it, and paste the access code you were given and an access token from your own AMP account.
 
-The app is of no use without a code. Codes are only given to friends.
+> [!NOTE]
+> The app is of no use without a code. Codes are only given to friends.
 
 ## What it does
 
-- Shows players, memory, processor and lag of each server, and why a server stopped.
-- Starts, stops and restarts servers. It can warn the players first.
-- Shows what the music bot plays, with pause and skip.
-- Opens the AMP panel in your browser.
-- With a second-level code: gives a server its own address.
-- Updates itself. See the [changelog](CHANGELOG.md).
+| | |
+| --- | --- |
+| 📊 **Status** | Players, memory, processor and lag of each server, and why a server stopped |
+| ▶️ **Control** | Starts, stops and restarts servers. It can warn the players first |
+| 🎵 **Music bot** | What it plays, with pause and skip |
+| 🖥️ **Panel** | Opens the AMP panel in your browser |
+| 🌐 **Addresses** | With a second-level code: gives a server its own address |
+| 🔄 **Updates** | Gets new versions by itself. See the [changelog](CHANGELOG.md) |
 
 ## Safety
 
@@ -28,7 +32,8 @@ The app is of no use without a code. Codes are only given to friends.
 - Before your keys go to a new address, the app shows it and asks. Say no if you do not know the address.
 - An access code works for a year. What you may do is decided by your AMP account. The owner can take a code back at any time.
 
-## For the owner
+<details>
+<summary><b>For the owner: build, test, give access, publish</b></summary>
 
 The look, the icons and the names of the servers come from the private `game-servers` project next to this folder, so the app cannot be built without it.
 
@@ -38,3 +43,5 @@ The look, the icons and the names of the servers come from the private `game-ser
 - **Full access for yourself:** on the same page, tick "Full access key" and paste a new token from your own AMP account. The app on your other PC then needs only this key. It works once, within an hour, and lets the app in for 24 hours.
 - **Take it back:** remove the code on the same page, and disable their AMP account.
 - **Publish a version:** raise `version.txt`, write what is new in `CHANGELOG.md`, commit and push. Then run `build.ps1 -Release`. It makes the release on GitHub and tells the apps that are out there.
+
+</details>
