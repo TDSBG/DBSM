@@ -1,5 +1,10 @@
 # Changelog
 
+## Version 11
+
+### Fixed
+- **New server:** you can now click a game in the list. Before, only typing and the arrow keys worked.
+
 ## Version 10
 
 ### New

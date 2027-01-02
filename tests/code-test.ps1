@@ -59,6 +59,10 @@ try {
   foreach ($no in '', '  ', '-x', "a$([char]0x0416)", "a`"b") { $name.Text = $no; if ($go.IsEnabled) { Expect "the name '$no' is refused" 'allowed' 'refused' } }
   $name.Text = ' My World '; $find.Text = 'valheim'; Expect 'an own name stays when the game changes' "$($d.FindName('Games').SelectedItem[1])|$($name.Text)" 'valheim| My World '
   if ($Picture) { Save-Picture $d.Content 480 560 ($Picture -replace '\.png$', '-new.png') $d.Background }
+  $find.Text = ''; $games = $d.FindName('Games'); $size = New-Object Windows.Size 480, 560; $d.Content.Measure($size); $d.Content.Arrange((New-Object Windows.Rect $size)); $d.Content.UpdateLayout()
+  $at = $games.ItemContainerGenerator.ContainerFromIndex(2); while ($at -isnot [Windows.Controls.TextBlock]) { $at = [Windows.Media.VisualTreeHelper]::GetChild($at, 0) }
+  $click = New-Object Windows.Input.MouseButtonEventArgs ([Windows.Input.Mouse]::PrimaryDevice), 0, 'Left'; $click.RoutedEvent = [Windows.UIElement]::PreviewMouseUpEvent; $at.RaiseEvent($click)
+  Expect 'a click on a game chooses it' "$($games.SelectedIndex) $($go.IsEnabled)" '2 True'
   $find.Text = 'no such game'; Expect 'nothing found: nothing to create' "$($go.IsEnabled) $($d.FindName('None').Visibility)" 'False Visible'; $find.Text = 'valheim'
   $go.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Expect 'the button gives the game and the name' $made 'valheim My World'
   $s = $list[0]; foreach ($x in @(100, 'Updating...'), @(110, 'Waiting for you in AMP')) { $server.GetField('Status', $any).SetValue($s, $x[0]); Expect "status $($x[0])" $app.GetMethod('Look', $any).Invoke($p, @($s, $null)) $x[1] }

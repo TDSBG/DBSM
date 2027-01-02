@@ -516,6 +516,7 @@ class Program
             check();
         };
         find.TextChanged += (s, e) => fill(); name.TextChanged += (s, e) => check();
+        list.PreviewMouseLeftButtonUp += (s, e) => { var x = e.OriginalSource as FrameworkElement; var g = x == null ? null : x.DataContext as string[]; if (g != null) list.SelectedItem = g; };   // the rows take no focus, so they do not select themselves
         find.PreviewKeyDown += (s, e) => { int step = e.Key == Key.Down ? 1 : e.Key == Key.Up ? -1 : 0; if (step == 0) return; list.SelectedIndex = Math.Max(0, Math.Min(list.Items.Count - 1, list.SelectedIndex + step)); e.Handled = true; };
         go.Click += (s, e) => { create((string[])list.SelectedItem, name.Text.Trim()); d.Close(); };
         fill(); find.Focus(); return d;
