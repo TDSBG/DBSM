@@ -25,6 +25,8 @@ try {
   foreach ($r in @('<Button Uid="more"[^>]*/>', $route), @('<TextBlock Text="&#xE753;"[^>]*/>', ''), @('<TextBlock Text="\{Binding CfNote\}"[^>]*/>', ''), @("this PC's memory", "the server PC's memory")) {
     if ([regex]::Matches($card, $r[0]).Count -ne 1) { throw "The server card of the console changed: $($r[0])" }; $card = $card -replace $r
   }
+  # The rows of the console's game picker.
+  $row = [regex]::Match($text, '(?s)(?<=x:Name="GameList".*?)<ListBox\.ItemContainerStyle>.*?</ListBox\.ItemContainerStyle>').Value.Replace('{Binding Title}', '{Binding [0]}'); if (-not $row) { throw 'The game picker of the console changed.' }
   # What the console knows about each server: its name in AMP, its name here, and if it is Minecraft. First the PC's memory in MB.
   # Not the join addresses: everybody can download the app. It asks for them online, with the friend's keys.
   . "$console\templates.ps1"; $AppDir = Split-Path $console; . "$console\common.ps1"; $info = Get-Content "$AppDir\website.json" -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ }; $icons = @()
@@ -34,6 +36,9 @@ try {
     @($(if ($title) { $title } else { $n }), $n, [bool]($g | Where-Object { Test-Minecraft $_ })) -join "`t"
   })
   [IO.File]::WriteAllLines("$tmp\servers.txt", $lines)
+  # The games a second-level code can make a server of: the list of the console. AMP's own is 20 MB, too much to send to a friend.
+  $games = @(Get-AmpGames | ForEach-Object { "$($_.Title)`t$($_.Slug)" }); if (-not $games) { throw 'The games of AMP were not found on this PC.' }
+  [IO.File]::WriteAllLines("$tmp\games.txt", $games)
   # Why a server stopped: the console's own list of causes.
   $rules = [regex]::Match([IO.File]::ReadAllText("$console\amp.ps1"), '(?s)\$rules = \[ordered\]@\{(.*?)\n  \}').Groups[1].Value
   $causes = @([regex]::Matches($rules, "(?m)^\s*'([^']+)' = '([^']+)'") | ForEach-Object { "$($_.Groups[1].Value)`t$($_.Groups[2].Value -replace '\bThis PC\b', 'The server PC' -replace '\bthis PC\b', 'the server PC')" }); if ($causes.Count -lt 5) { throw 'The causes were not found in amp.ps1.' }
@@ -43,16 +48,16 @@ try {
   $files = @(); $i = 0
   foreach ($look in 'dark', 'light') {   # in the order server-manager.ps1 has them
     $colors = [regex]::Matches($looks[$i++].Groups[1].Value, "(\w+)='(#\w+)'")
-    foreach ($w in 'window', 'question') {
+    foreach ($w in 'window', 'question', 'new') {
       $brushes = -join ($colors | ForEach-Object { '<SolidColorBrush x:Key="c{0}" Color="{1}"/>' -f $_.Groups[1].Value, $_.Groups[2].Value })
-      $x = [IO.File]::ReadAllText("$src\$w.xaml").Replace('<!--CARD-->', $card).Replace('<!--STYLES-->', $styles.Replace('</Window.Resources>', "$brushes</Window.Resources>"))
+      $x = [IO.File]::ReadAllText("$src\$w.xaml").Replace('<!--CARD-->', $card).Replace('<!--GAMEROW-->', $row).Replace('<!--STYLES-->', $styles.Replace('</Window.Resources>', "$brushes</Window.Resources>"))
       foreach ($m in $colors) { $x = $x.Replace("`$(`$c.$($m.Groups[1].Value))", $m.Groups[2].Value) }
       if ($x.Contains('$(')) { throw "A color in $w.xaml is unknown." }
       [IO.File]::WriteAllText("$tmp\$w-$look.xaml", $x); $files += "$tmp\$w-$look.xaml"
     }
   }
   # The program goes to other people, so nothing private may be in it. 
-  $all = ($files + "$src\App.cs" + "$tmp\servers.txt" | ForEach-Object { [IO.File]::ReadAllText($_) }) -join "`n"
+  $all = ($files + "$src\App.cs" + "$tmp\servers.txt" + "$tmp\games.txt" | ForEach-Object { [IO.File]::ReadAllText($_) }) -join "`n"
   if ($all -match '(?i)dabudesmurt\.|\b(?!127\.0\.0\.1|1\.0\.0\.0)\d{1,3}(\.\d{1,3}){3}\b|[a-z0-9._-]+@[a-z0-9-]+\.[a-z]+|\\Users\\|github') { throw "Something private is in the app: $($Matches[0])" }
 
   Add-Type -AssemblyName System.Drawing
@@ -65,7 +70,7 @@ try {
   $fx = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
   & "$fx\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ "/out:$Out" "/win32icon:$tmp\app.ico" "/lib:$fx\WPF" `
     /reference:PresentationFramework.dll /reference:PresentationCore.dll /reference:WindowsBase.dll /reference:System.Xaml.dll /reference:System.Security.dll /reference:System.Web.Extensions.dll `
-    ($files | ForEach-Object { "/resource:$_,$(Split-Path $_ -Leaf)" }) ($icons | ForEach-Object { "/resource:$_,icon $(Split-Path $_ -Leaf)" }) "/resource:$tmp\servers.txt,servers.txt" "/resource:$tmp\causes.txt,causes.txt" "/resource:$tmp\version.txt,version.txt" "/resource:$tmp\logo.png,logo.png" "$src\App.cs"
+    ($files | ForEach-Object { "/resource:$_,$(Split-Path $_ -Leaf)" }) ($icons | ForEach-Object { "/resource:$_,icon $(Split-Path $_ -Leaf)" }) "/resource:$tmp\servers.txt,servers.txt" "/resource:$tmp\games.txt,games.txt" "/resource:$tmp\causes.txt,causes.txt" "/resource:$tmp\version.txt,version.txt" "/resource:$tmp\logo.png,logo.png" "$src\App.cs"
   if ($LASTEXITCODE) { throw 'Build failed.' }
   if ($Release) {   # the file first: apps look for it as soon as the version is announced. Safe to run again if it stopped halfway
     $asset = "$tmp\$(Split-Path $From -Leaf)"; Copy-Item $Out $asset; [IO.File]::WriteAllText("$tmp\notes.md", $notes)

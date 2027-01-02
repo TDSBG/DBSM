@@ -35,7 +35,7 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def ok(self):
-        if self.path.startswith('/mode/'): mode['v'] = self.path[6:]; self.say(200, {}); return False
+        if self.path.startswith('/mode/'): mode['v'] = self.path[6:]; del ids[3:], names[3:]; self.say(200, {}); return False
         if self.path.startswith('/elsewhere'): log('LEAK'); self.say(200, {}); return False
         if mode['v'] == 'down': self.say(502, '<html>', 'text/html'); return False
         if self.headers.get('CF-Access-Client-Id') == 'dead': self.say(401, {'message': 'Unauthorized.', 'status_code': 401, 'aud': 'x'}); return False
@@ -58,6 +58,7 @@ class H(BaseHTTPRequestHandler):
             return self.say(200, {'state': 'waiting', 'ok': False, 'text': ''} if a[0] == 1 else {'state': 'done', 'ok': a[1] != 'No.', 'text': a[1]})
         if not self.ok(): return
         p = self.path.split('?')[0].split('/')
+        if p[2] == 'templates': return self.say(200, {'steamLoginPlatforms': 0, 'metadata': {'os': 3, 'containerPolicy': 6}})
         if len(p) == 3: return self.say(200, [{'id': i, 'displayName': n, 'suspended': n == 'SkyFactory 4'} for i, n in zip(ids, names)])
         if p[4] == 'state': return self.say(200, {'status': status[p[3]]})
         if p[4] == 'users': return self.say(200, [{'name': 'Alex'}, {'name': ''}])
@@ -89,6 +90,10 @@ class H(BaseHTTPRequestHandler):
             return self.say(200, {'ok': True})
         if not self.ok(): return
         if mode['v'] == 'readonly': return self.say(403, {})
+        if self.path == '/api/shards':
+            c = json.loads(body); log('create %s %s %s' % (c['templateSlug'], c['displayName'], c['startNow']))
+            ids.append('44444444-4444-4444-4444-444444444444'); names.append(c['displayName']); status[ids[3]] = 100
+            return self.say(201, {})
         p = self.path.split('/')
         log(p[4] + ' ' + p[3][0] + (' ' + json.loads(body)['command'] if p[4] == 'console' else ''))
         if p[4] == 'console': return self.say(200, {})

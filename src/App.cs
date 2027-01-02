@@ -17,6 +17,7 @@ using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -115,7 +116,7 @@ class Panel
             else if (method == "POST") q.ContentLength = 0;
             a = (HttpWebResponse)q.GetResponse();
         }
-        catch (WebException e) { a = e.Response as HttpWebResponse; if (a == null) throw new Exception("The servers cannot be reached. Check your internet connection."); }
+        catch (WebException e) { a = e.Response as HttpWebResponse; if (a == null) throw new Exception(method == "POST" && e.Status == WebExceptionStatus.Timeout ? "The answer took too long. It may have worked all the same, so look at the servers before you try again." : "The servers cannot be reached. Check your internet connection."); }
         using (a)
         {
             int code = (int)a.StatusCode;
@@ -159,6 +160,21 @@ class Panel
     }
     // null: not finished yet
     public string Answer(string number, out bool ok) { var j = Ask("GET", "/route?id=" + number, null, true); ok = Get(j, "ok") as bool? == true; return Text(j, "state") == "done" ? Text(j, "text") : null; }
+    // AMP installs the game, then starts it. Checked first: what AMP could only make with more than a name. The server PC runs Windows, which is 1 in "os" and "steamLoginPlatforms".
+    public void Create(string game, string title)
+    {
+        var t = Ask("GET", "/api/templates/" + Uri.EscapeDataString(game)); var about = Get(t, "metadata");
+        if (((int)Number(about, "os") & 1) == 0 || ((int)Number(about, "containerPolicy") & 64) != 0) throw new Exception("This game does not run on the server PC as it is set up now.");   // 64: only in a container
+        var body = new Dictionary<string, object> { { "templateSlug", game }, { "displayName", title }, { "description", "" }, { "spireId", null }, { "startNow", true }, { "startOnBoot", false } };
+        if (((int)Number(t, "steamLoginPlatforms") & 1) != 0)   // AMP signs in to Steam with an account that was saved there; the app only gets its number
+        {
+            // shortcut: the first one, the person's own before the owner's. Let them choose when there are more accounts with different games.
+            var steam = List(Ask("GET", "/api/credentials")).Where(c => Text(c, "kind") == "SteamCmd" && (Get(c, "mine") as bool? == true || Text(c, "visibility") == "Public")).OrderBy(c => Get(c, "mine") as bool? != true).FirstOrDefault();
+            if (steam == null) throw new Exception("This game can only be downloaded with a Steam account that owns it, and AMP has none you may use. Ask the owner to add one in AMP and make it Public.");
+            body["credentialId"] = Text(steam, "id");
+        }
+        Ask("POST", "/api/shards", body);
+    }
     public void Say(string server, string text) { Ask("POST", "/api/shards/" + server + "/console", new Dictionary<string, object> { { "command", "say " + text } }); }
 
     class Seen { public DateTime At; public int Status = -1, Spikes = -1; public double Worst; public string Why = ""; }
@@ -272,6 +288,7 @@ class Program
         El<Button>("KeySave").Click += (s, e) => Connect();
         El<Button>("KeyBtn").Click += (s, e) => { if (MayDrop("Change the keys?", "Change keys")) { planned.Clear(); ShowKeys(""); } };
         El<Button>("PanelBtn").Click += (s, e) => { try { System.Diagnostics.Process.Start(panel.Url); } catch (Exception x) { Say("Note", "The browser could not be opened. " + x.Message, "Text"); } };   // Parse only lets web addresses through
+        El<Button>("MakeBtn").Click += (s, e) => NewServer();
         El<Button>("CheckBtn").Click += (s, e) => { error = ""; Read(); };
         El<ImageBrush>("MusicIcon").ImageSource = Icon("Music bot");
         El<Button>("MusicPause").Click += (s, e) => Order(song.Paused ? "resume" : "pause");
@@ -297,7 +314,7 @@ class Program
 
     // A planned stop only happens while the app stays open with the same keys.
     bool MayDrop(string head, string button) { return planned.Count == 0 || Ask(head, string.Join("\n", planned.Values.Select(x => x.Name + ": " + When(x) + ".")) + "\n\nThis will not happen then, but the players were told.", button) == 1; }
-    void ShowHome() { Show("KeyPage", false); Show("Home", true); Show("KeyBtn", true); Show("PanelBtn", true); }
+    void ShowHome() { Show("MakeBtn", panel.Level2); Show("MakeNote", false); Show("KeyPage", false); Show("Home", true); Show("KeyBtn", true); Show("PanelBtn", true); }
     void ShowKeys(string why)
     {
         El<PasswordBox>("CodeBox").Clear(); El<PasswordBox>("TokenBox").Clear(); Say("KeyNote", why, "fail"); El<Button>("KeySave").IsEnabled = true;
@@ -426,6 +443,42 @@ class Program
         if (servers.Count > 0) Draw();
     }
 
+    static readonly string[][] Games = Text("games.txt").Select(l => l.Split('\t')).ToArray();   // title and AMP's name for it
+    // The window that asks for the game and the name. $create gets both.
+    Window AskServer(Action<string[], string> create)
+    {
+        var d = Load("new"); d.Title = "DBSM"; var find = (TextBox)d.FindName("Find"); var list = (ListBox)d.FindName("Games"); var name = (TextBox)d.FindName("Title"); var go = (Button)d.FindName("Go"); var hint = (TextBlock)d.FindName("Hint"); string auto = "";
+        Action check = () =>
+        {
+            bool twice = servers.Any(s => string.Equals(s.Name, name.Text.Trim(), StringComparison.OrdinalIgnoreCase) || string.Equals(Known.Find(s.Name).Name, name.Text.Trim(), StringComparison.OrdinalIgnoreCase));
+            hint.Text = twice ? "There is a server with this name already." : "English letters, numbers, spaces, dots and dashes.";
+            go.IsEnabled = list.SelectedItem != null && !twice && Regex.IsMatch(name.Text.Trim(), @"\A[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}\z");   // what an address can be made for, see Get-CleanName in the console
+        };
+        Action fill = () =>
+        {
+            var t = find.Text.Trim(); list.ItemsSource = Games.Where(g => (g[0] + " " + g[1]).IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0).OrderBy(g => !g[0].StartsWith(t, StringComparison.OrdinalIgnoreCase)).ToList();   // stays in order of title otherwise
+            list.SelectedIndex = t != "" && list.Items.Count > 0 ? 0 : -1; ((UIElement)d.FindName("None")).Visibility = Seen(list.Items.Count == 0); check();
+        };
+        list.SelectionChanged += (s, e) =>
+        {
+            var g = list.SelectedItem as string[]; if (g != null) list.ScrollIntoView(g);
+            if (g != null && name.Text == auto) { auto = Regex.Replace(Regex.Replace(g[0], "[^A-Za-z0-9 ._-]", ""), @"\s+", " ").TrimStart(' ', '.', '_', '-'); name.Text = auto = auto.Substring(0, Math.Min(40, auto.Length)).Trim(); }   // until the person types a name
+            check();
+        };
+        find.TextChanged += (s, e) => fill(); name.TextChanged += (s, e) => check();
+        find.PreviewKeyDown += (s, e) => { int step = e.Key == Key.Down ? 1 : e.Key == Key.Up ? -1 : 0; if (step == 0) return; list.SelectedIndex = Math.Max(0, Math.Min(list.Items.Count - 1, list.SelectedIndex + step)); e.Handled = true; };
+        go.Click += (s, e) => { create((string[])list.SelectedItem, name.Text.Trim()); d.Close(); };
+        fill(); find.Focus(); return d;
+    }
+    void NewServer() { string[] game = null; string name = ""; var d = AskServer((g, n) => { game = g; name = n; }); d.Owner = win; d.ShowDialog(); if (game != null) Create(game, name); }
+    async void Create(string[] game, string name)
+    {
+        var p = panel; var b = El<Button>("MakeBtn"); b.IsEnabled = false; Say("MakeNote", "Creating " + name + "...", "Dim"); Show("MakeNote", true);
+        try { await Task.Run(() => p.Create(game[1], name)); if (p == panel) Say("MakeNote", name + " is created. AMP installs it now and then starts it. That can take a while, also if you close the app. Players can join once it has an address.", "ok"); }
+        catch (Exception e) { if (p == panel) Say("MakeNote", name + ": " + e.Message, "fail"); }
+        b.IsEnabled = true; next = DateTime.Now.AddSeconds(1);   // also after an error: AMP may have made it all the same
+    }
+
     static string When(Plan p) { return (p.Action == "stop" ? "Stops" : "Restarts") + " in " + Math.Max(1, (int)Math.Ceiling((p.At - DateTime.Now).TotalMinutes)) + " min"; }
     async void RunPlans()
     {
@@ -446,6 +499,8 @@ class Program
         if (s.Status == 0) { color = "Dim"; return "Stopped"; }
         if (s.Status == 25) { color = "ok"; return "Running"; }
         if (s.Status >= 200) { color = "fail"; return "Failed"; }
+        if (s.Status == 100) return "Updating...";   // also the first installation
+        if (s.Status == 110) return "Waiting for you in AMP";   // such as a licence to accept
         return d != null ? d.Text : "Busy...";
     }
     static string Letters(string name) { var l = Regex.Replace(name, @"[^\p{Lu}]", ""); if (l == "") l = name.Trim().ToUpper(); return l.Substring(0, Math.Min(2, l.Length)); }

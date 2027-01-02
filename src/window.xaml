@@ -34,11 +34,13 @@
       <DockPanel x:Name="Home">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
           <Button x:Name="CheckBtn" DockPanel.Dock="Right" Content="Check now" Style="{StaticResource Small}" ToolTip="Read all servers again"/>
+          <Button x:Name="MakeBtn" DockPanel.Dock="Right" Content="New server" Style="{StaticResource Small}" Margin="0,0,8,0" Visibility="Collapsed" ToolTip="Create a game server in AMP"/>
           <Ellipse Width="10" Height="10" Fill="{Binding Foreground, ElementName=State}" VerticalAlignment="Center" Margin="0,2,10,0"/>
           <TextBlock x:Name="State" Text="Connecting..." FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.LiveSetting="Polite"/>
           <TextBlock x:Name="Note" Style="{StaticResource Dim}" VerticalAlignment="Center"/>
         </DockPanel>
         <DockPanel x:Name="NewRow" DockPanel.Dock="Top" Margin="0,0,0,12" Visibility="Collapsed"><Button x:Name="NewStart" DockPanel.Dock="Right" Content="Restart now" Style="{StaticResource Small}" Visibility="Collapsed" ToolTip="Close the app and open the new version"/><TextBlock x:Name="NewVersion" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/></DockPanel>
+        <TextBlock x:Name="MakeNote" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
         <TextBlock x:Name="RouteNote" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
           <ItemsControl x:Name="List" Focusable="False" AutomationProperties.Name="The servers"><!--CARD--></ItemsControl>

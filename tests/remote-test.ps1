@@ -49,6 +49,7 @@ try {
     Add-Type -Namespace T -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);'
     $r = $root.Current.BoundingRectangle; $b = New-Object Drawing.Bitmap ([int]$r.Width), ([int]$r.Height); $g = [Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc(); [void][T.W]::PrintWindow($p.MainWindowHandle, $dc, 2); $g.ReleaseHdc($dc); $b.Save($Shot)
   }
+  Expect 'nor create servers' { [bool](El 'MakeBtn') } 'False'
   Expect 'a normal code cannot change addresses' { "$([bool](Find $A::NameProperty 'atm10.x.test')) $([bool](Button $root 'Add address'))" } 'True False'
   Press { Button $root 'Stop' }; Answer 'Cancel'; Expect 'stop asks, and names the players' { $asked } '*Stop ATM10?*Playing now: Alex. They will be disconnected.*'; Expect 'cancel sends nothing' { [IO.File]::ReadAllText($log) } ''
   Press { Button $root 'Restart' }; Answer 'Restart now'; Expect 'restart' { [IO.File]::ReadAllText($log) } 'restart 1*'; Expect 'says so' { [bool](Find $A::NameProperty 'Restarting...') } 'True'
@@ -83,6 +84,11 @@ try {
   if ($Shot) { $r = $root.Current.BoundingRectangle; $b = New-Object Drawing.Bitmap ([int]$r.Width), ([int]$r.Height); $g = [Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc(); [void][T.W]::PrintWindow($p.MainWindowHandle, $dc, 2); $g.ReleaseHdc($dc); $b.Save(($Shot -replace '\.png$', '-two.png')) }
   Expect 'only that one can be removed' { Count 'Remove address' } '1'
   Press { Button $root 'Remove address' }; Answer 'Remove address'; Expect 'removed' { "$([IO.File]::ReadAllText($log)) $(Name 'RouteNote') $([bool](Find $A::NameProperty 'mine.x.test'))" } '*route remove My Game  True* is removed. False' 25
+  Set-Mode 'readonly'; Press { El 'MakeBtn' }; for ($n = 0; $n -lt 50 -and -not (El 'Find'); $n++) { Start-Sleep -Milliseconds 100 }
+  $type = { param($id, $t) (El $id).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($t) }; & $type 'Find' 'terraria'; & $type 'Title' 'My World'; Answer 'Create server'
+  Expect 'no right to create: says why' { "$(Name 'MakeNote') $((El 'MakeBtn').Current.IsEnabled)" } 'My World: Your AMP account is not allowed to do this. True'; Set-Mode 'on'
+  Press { El 'MakeBtn' }; for ($n = 0; $n -lt 50 -and -not (El 'Find'); $n++) { Start-Sleep -Milliseconds 100 }; & $type 'Find' 'terraria'; & $type 'Title' 'My World'; Answer 'Create server'
+  Expect 'a new server is created' { "$([IO.File]::ReadAllText($log)) $(Name 'MakeNote')" } '*create terraria My World True* My World is created.*'; Expect 'and on its card' { "$([bool](Find $A::NameProperty 'My World')) $([bool](Find $A::NameProperty 'Updating...'))" } 'True True' 25
   Set-Mode 'on'; Press { El 'KeyBtn' }; Press { El 'KeyForget' }; $full = New-Key @{ u = $url; i = 'id'; s = 'secret'; n = 'PC'; k = 'key'; o = 'one' }
   Set-Mode 'down'; Paste $full ''; Expect 'a full access key, but the PC is off' { Name 'KeyNote' } 'The PC with the servers does not answer*'
   Set-Mode 'on'; Press { El 'KeySave' }; Expect 'trying again works, though the key is used' { "$(Name 'Note') $([regex]::Matches([IO.File]::ReadAllText($log), '(?m)^key one').Count)" } '* of 3 running 1'; Expect 'and it is second level' { [bool](Button $root 'Add address') } 'True'

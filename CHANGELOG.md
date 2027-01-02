@@ -1,5 +1,10 @@
 # Changelog
 
+## Version 9
+
+- With a second-level code you can create a server: press New server, choose a game and give it a name. AMP installs the game and starts it. Games that must be owned on Steam need a Steam account in AMP that you may use.
+- A card now says when AMP is updating a server, or when it waits for you, for example to accept a licence.
+
 ## Version 8
 
 - New look for the screen where you paste your keys. The text about the AMP token is no longer cut off.
