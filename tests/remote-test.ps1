@@ -63,7 +63,8 @@ try {
   Set-Mode 'readonly'; Press { Button $root 'Restart' }; Answer 'Warn, then wait 5 min'; Expect 'no right to warn: nothing planned' { "$(Name 'Note') $([bool](Find $A::NameProperty 'Restarts in 5 min'))" } 'The players could not be warned, so nothing was done.* False'
   Press { El 'MusicSkip' }; Expect 'music refused: says why' { Name 'MusicNote' } 'AMP does not accept your token*'
   Press { Button $root 'Stop' }; Answer 'Stop now'; Expect 'a key without the right' { Name 'Note' } 'ATM10: Your AMP account is not allowed to do this.'
-  Set-Mode 'down'; Press { El 'CheckBtn' }; Expect 'the PC is off: no buttons left' { "$(Name 'Note') $([bool](Button $root 'Stop'))" } 'The PC with the servers does not answer* False' 25
+  Set-Mode 'down'; Press { El 'CheckBtn' }; Expect 'AMP is off: no buttons left' { "$(Name 'State') $(Name 'Note') $([bool](Button $root 'Stop'))" } 'PC is on The server PC is on, but AMP does not answer* False' 25
+  Set-Mode 'off'; Press { El 'CheckBtn' }; Expect 'a normal code sees that the PC is off, without a button' { "$(Name 'State') $([bool](El 'WakeBtn'))" } 'PC is off False' 25
   [void]$p.CloseMainWindow(); Expect 'closes' { $p.HasExited } 'True'
   $old = (Get-Item "$box\app.exe").Length; Set-Mode 'false'; Open-App; Expect 'a false file is not installed' { "$(Name 'NewVersion') $((Get-Item "$box\app.exe").Length - $old) $(Test-Path "$box\app.exe.new") $([bool](El 'NewStart'))" } '*could not be installed* 0 False False'; [void]$p.CloseMainWindow(); [void]$p.WaitForExit(5000)
   Set-Mode 'new'; Open-App; Expect 'a new version installs itself' { "$(Name 'NewVersion') $((Get-Item "$box\app.exe").Length - $old)" } 'A new version is installed* 1'
@@ -90,10 +91,14 @@ try {
   Press { El 'MakeBtn' }; for ($n = 0; $n -lt 50 -and -not (El 'Find'); $n++) { Start-Sleep -Milliseconds 100 }; & $type 'Find' 'terraria'; & $type 'Title' 'My World'; Answer 'Create server'
   Expect 'a new server is created' { "$([IO.File]::ReadAllText($log)) $(Name 'MakeNote')" } '*create terraria My World True* My World is created.*'; Expect 'and on its card' { "$([bool](Find $A::NameProperty 'My World')) $([bool](Find $A::NameProperty 'Updating...'))" } 'True True' 25
   Set-Mode 'on'; Press { El 'KeyBtn' }; Press { El 'KeyForget' }; $full = New-Key @{ u = $url; i = 'id'; s = 'secret'; n = 'PC'; k = 'key'; o = 'one' }
-  Set-Mode 'down'; Paste $full ''; Expect 'a full access key, but the PC is off' { Name 'KeyNote' } 'The PC with the servers does not answer*'
+  Set-Mode 'down'; Paste $full ''; Expect 'a full access key, but AMP is off' { Name 'KeyNote' } 'The server PC is on, but AMP*'
   Set-Mode 'on'; Press { El 'KeySave' }; Expect 'trying again works, though the key is used' { "$(Name 'Note') $([regex]::Matches([IO.File]::ReadAllText($log), '(?m)^key one').Count)" } '* of 3 running 1'; Expect 'and it is second level' { [bool](Button $root 'Add address') } 'True'
   [void]$p.CloseMainWindow(); [void]$p.WaitForExit(5000); Open-App; Expect 'the next start needs no key' { Name 'Note' } '* of 3 running'
   Press { El 'KeyBtn' }; Press { El 'KeyForget' }; Paste $full ''; Expect 'a second time it is refused' { "$(Name 'KeyNote') $(Test-Path $file)" } 'This key was already used* False'
+  Set-Mode 'on'; Paste (New-Key @{ u = $url; i = 'id'; s = 'secret'; n = 'PC'; k = 'key' }); Expect 'second level again' { Name 'State' } 'PC is on'
+  Set-Mode 'off'; Press { El 'CheckBtn' }; Press { El 'WakeBtn' }; Expect 'the PC is off: a second-level code turns it on' { "$(Name 'State') $(Name 'WakeNote') $([IO.File]::ReadAllText($log))" } 'PC is off The request is on its way.*wake True*' 25
+  Set-Mode 'on'; Expect 'it is on again, without pressing anything' { "$(Name 'State') $([bool](El 'WakeBtn')) $([bool](El 'WakeNote'))" } 'PC is on False False' 25
+  Press { El 'NewsBtn' }; Answer 'Close'; Expect 'what is new' { $asked } '*Version 10*Turn on PC*Version 1 *'
   Expect 'the keys went nowhere else' { [IO.File]::ReadAllText($log) -match 'LEAK' } 'False'
 
 } catch { $bad++; "FAIL stopped: $_ $($_.InvocationInfo.PositionMessage)" } finally {

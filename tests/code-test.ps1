@@ -36,7 +36,7 @@ try {
     $ps = [PowerShell]::Create(); [void]$ps.AddScript({ param($web, $answers) foreach ($a in $answers) { $c = $web.AcceptTcpClient(); $r = New-Object IO.StreamReader $c.GetStream(); $line = $r.ReadLine(); $n = 0
       while (($h = $r.ReadLine())) { if ($h -match '^Content-Length: (\d+)') { $n = [int]$Matches[1] }; if ($h -match '^Expect:') { $b = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 100 Continue`r`n`r`n"); $c.GetStream().Write($b, 0, $b.Length) } }
       $body = New-Object char[] $n; for ($i = 0; $i -lt $n;) { $i += $r.Read($body, $i, $n - $i) }; "$line $(-join $body)"
-      $b = [Text.Encoding]::UTF8.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: application/json`r`nContent-Length: $($a.Length)`r`nConnection: close`r`n`r`n$a"); $c.GetStream().Write($b, 0, $b.Length); $c.Close() } }).AddArgument($web).AddArgument($answers)
+      $b = [Text.Encoding]::UTF8.GetBytes("HTTP/1.1 $(if ($a -match '^\d{3}$') { $a } else { 200 }) OK`r`nContent-Type: application/json`r`nContent-Length: $($a.Length)`r`nConnection: close`r`n`r`n$a"); $c.GetStream().Write($b, 0, $b.Length); $c.Close() } }).AddArgument($web).AddArgument($answers)
     $run = $ps.BeginInvoke(); $script:said = try { & $do; 'ok' } catch { $_.Exception.GetBaseException().Message }; if ($run.AsyncWaitHandle.WaitOne(5000)) { $ps.EndInvoke($run) }
   }
   while ($web.Pending()) { $web.AcceptTcpClient().Close() }
@@ -62,5 +62,21 @@ try {
   $find.Text = 'no such game'; Expect 'nothing found: nothing to create' "$($go.IsEnabled) $($d.FindName('None').Visibility)" 'False Visible'; $find.Text = 'valheim'
   $go.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Expect 'the button gives the game and the name' $made 'valheim My World'
   $s = $list[0]; foreach ($x in @(100, 'Updating...'), @(110, 'Waiting for you in AMP')) { $server.GetField('Status', $any).SetValue($s, $x[0]); Expect "status $($x[0])" $app.GetMethod('Look', $any).Invoke($p, @($s, $null)) $x[1] }
+
+  # Is the PC on, and turning it on.
+  $win = $app.GetField('win', $any).GetValue($p); $now = { "$($win.FindName('State').Text)|$($win.FindName('Note').Text)|$(@('OffCard', 'WakeBtn' | ForEach-Object { $win.FindName($_).Visibility }) -join ' ')" }
+  $read = { try { [void]$asm.GetType('Panel').GetMethod('Servers', $any).Invoke($panel, @()) } catch { $script:why = $_.Exception.GetBaseException() }; throw $why }; $tell = { [void]$app.GetMethod('NoServers', $any).Invoke($p, @(, $why)) }
+  [void](Serve @(, '530') $read); & $tell; Expect 'the PC is off: says so, with the button' (& $now) 'PC is off||Visible Visible'
+  if ($Picture) { $win.FindName('WakeNote').Text = 'The request is on its way. The PC needs a few minutes to start, and then this page shows the servers by itself. If nothing happens, try again.'; $win.FindName('WakeNote').Visibility = 'Visible'; Save-Picture $win.Content 960 420 ($Picture -replace '\.png$', '-off.png') }
+  $panel.GetType().GetField('key', $any).SetValue($panel, ''); & $tell; Expect 'a normal code gets no button' (& $now) 'PC is off||Visible Collapsed'; $panel.GetType().GetField('key', $any).SetValue($panel, 'k')
+  [void](Serve @(, '502') $read); & $tell; Expect 'the PC is on, but AMP is not' (& $now) 'PC is on|The server PC is on, but AMP does not answer. It may still be starting.|Collapsed Visible'
+  [void](Serve @(, '500') $read); & $tell; Expect 'another error is not taken for a PC that is off' ((& $now) -like 'Problem|*|Collapsed*') 'True'
+  $wake = { $script:text = $asm.GetType('Panel').GetMethod('Wake', $any).Invoke($panel, @()) }
+  foreach ($x in @('{"seen":5}', 'The request is on its way.*'), @('{"seen":null}', 'The request is waiting, but the router*'), @('{"seen":500}', 'The request is waiting, but the router*'), @('{"on":true}', 'The PC is on already.*')) { $got = @(Serve @(, $x[0]) $wake); Expect "turn on PC, answer $($x[0])" "$said $($text -like $x[1]) $($got[0])" 'ok True POST /wake HTTP/1.1 ' }
+  [void](Serve @(, '401') $wake); Expect 'a code that may not' ($said -like 'Your access code may not turn on the PC.*') 'True'; [void](Serve @(, '503') $wake); Expect 'Cloudflare is down' ($said -like 'The service behind this app does not answer*') 'True'
+  $h = New-Object Security.Cryptography.SHA256Managed; Expect 'the key is the one the server PC makes' ((-join ($h.ComputeHash([Text.Encoding]::UTF8.GetBytes($asm.GetType('Panel').GetProperty('WakeKey', $any).GetValue($panel))) | ForEach-Object { $_.ToString('x2') }))) '86de2f9d9cbecf2d975dd5e963507d6ecab71b2137177d8f55fec16aa1fd4568'
+  $n = $app.GetMethod('News', $any).Invoke($p, @()); $rows = $n.FindName('Rows').Children; Expect 'what is new: every version, newest first' "$(@($rows | Where-Object { $_.Text -like 'Version *' }).Count) $($rows[0].Text)" "$([IO.File]::ReadAllText("$(Split-Path $PSScriptRoot)\version.txt").Trim()) Version $([IO.File]::ReadAllText("$(Split-Path $PSScriptRoot)\version.txt").Trim())"
+  Expect 'and every change in it' @($rows | Where-Object Child | ForEach-Object { $_.Child.Children } | Where-Object { $_.FontSize -eq 13 }).Count ([regex]::Matches([IO.File]::ReadAllText("$(Split-Path $PSScriptRoot)\CHANGELOG.md"), '(?m)^- ').Count)
+  if ($Picture) { Save-Picture $n.Content 640 660 ($Picture -replace '\.png$', '-news.png') $n.Background }
 } finally { if ($held) { $held.Close() }; if ($web) { $web.Stop() }; Remove-Item $box -Recurse -Force -ErrorAction SilentlyContinue }
 "failures: $bad"; [Environment]::Exit([int]($bad -gt 0))

@@ -1,0 +1,13 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="What's new" Width="640" Height="660" MinWidth="460" MinHeight="360" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="$($c.Bg)" Foreground="$($c.Text)" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" UseLayoutRounding="True">
+  <!--STYLES-->
+  <DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="24,20,24,14">
+      <Border Style="{StaticResource IconBox}" Background="$($c.Card)" VerticalAlignment="Top"><TextBlock Text="&#xE789;" Style="{StaticResource Glyph}"/></Border>
+      <TextBlock Text="What's new" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+    </DockPanel>
+    <Border DockPanel.Dock="Bottom" Background="$($c.Card)" BorderBrush="$($c.Soft)" BorderThickness="0,1,0,0" Padding="24,14"><Button Content="Close" IsCancel="True" HorizontalAlignment="Right"/></Border>
+    <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Rows" Margin="24,0,24,12"/></ScrollViewer>
+  </DockPanel>
+</Window>

@@ -48,7 +48,7 @@ try {
   $files = @(); $i = 0
   foreach ($look in 'dark', 'light') {   # in the order server-manager.ps1 has them
     $colors = [regex]::Matches($looks[$i++].Groups[1].Value, "(\w+)='(#\w+)'")
-    foreach ($w in 'window', 'question', 'new') {
+    foreach ($w in 'window', 'question', 'new', 'news') {
       $brushes = -join ($colors | ForEach-Object { '<SolidColorBrush x:Key="c{0}" Color="{1}"/>' -f $_.Groups[1].Value, $_.Groups[2].Value })
       $x = [IO.File]::ReadAllText("$src\$w.xaml").Replace('<!--CARD-->', $card).Replace('<!--GAMEROW-->', $row).Replace('<!--STYLES-->', $styles.Replace('</Window.Resources>', "$brushes</Window.Resources>"))
       foreach ($m in $colors) { $x = $x.Replace("`$(`$c.$($m.Groups[1].Value))", $m.Groups[2].Value) }
@@ -57,7 +57,7 @@ try {
     }
   }
   # The program goes to other people, so nothing private may be in it. 
-  $all = ($files + "$src\App.cs" + "$tmp\servers.txt" + "$tmp\games.txt" | ForEach-Object { [IO.File]::ReadAllText($_) }) -join "`n"
+  $all = ($files + "$src\App.cs" + "$tmp\servers.txt" + "$tmp\games.txt" + "$PSScriptRoot\CHANGELOG.md" | ForEach-Object { [IO.File]::ReadAllText($_) }) -join "`n"
   if ($all -match '(?i)dabudesmurt\.|\b(?!127\.0\.0\.1|1\.0\.0\.0)\d{1,3}(\.\d{1,3}){3}\b|[a-z0-9._-]+@[a-z0-9-]+\.[a-z]+|\\Users\\|github') { throw "Something private is in the app: $($Matches[0])" }
 
   Add-Type -AssemblyName System.Drawing
@@ -70,7 +70,7 @@ try {
   $fx = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
   & "$fx\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ "/out:$Out" "/win32icon:$tmp\app.ico" "/lib:$fx\WPF" `
     /reference:PresentationFramework.dll /reference:PresentationCore.dll /reference:WindowsBase.dll /reference:System.Xaml.dll /reference:System.Security.dll /reference:System.Web.Extensions.dll `
-    ($files | ForEach-Object { "/resource:$_,$(Split-Path $_ -Leaf)" }) ($icons | ForEach-Object { "/resource:$_,icon $(Split-Path $_ -Leaf)" }) "/resource:$tmp\servers.txt,servers.txt" "/resource:$tmp\games.txt,games.txt" "/resource:$tmp\causes.txt,causes.txt" "/resource:$tmp\version.txt,version.txt" "/resource:$tmp\logo.png,logo.png" "$src\App.cs"
+    ($files | ForEach-Object { "/resource:$_,$(Split-Path $_ -Leaf)" }) ($icons | ForEach-Object { "/resource:$_,icon $(Split-Path $_ -Leaf)" }) "/resource:$tmp\servers.txt,servers.txt" "/resource:$tmp\games.txt,games.txt" "/resource:$PSScriptRoot\CHANGELOG.md,CHANGELOG.md" "/resource:$tmp\causes.txt,causes.txt" "/resource:$tmp\version.txt,version.txt" "/resource:$tmp\logo.png,logo.png" "$src\App.cs"
   if ($LASTEXITCODE) { throw 'Build failed.' }
   if ($Release) {   # the file first: apps look for it as soon as the version is announced. Safe to run again if it stopped halfway
     $asset = "$tmp\$(Split-Path $From -Leaf)"; Copy-Item $Out $asset; [IO.File]::WriteAllText("$tmp\notes.md", $notes)

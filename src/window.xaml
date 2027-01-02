@@ -34,6 +34,7 @@
       <DockPanel x:Name="Home">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
           <Button x:Name="CheckBtn" DockPanel.Dock="Right" Content="Check now" Style="{StaticResource Small}" ToolTip="Read all servers again"/>
+          <Button x:Name="NewsBtn" DockPanel.Dock="Right" Content="What's new" Style="{StaticResource Small}" Margin="0,0,8,0" ToolTip="What changed in each version of this app"/>
           <Button x:Name="MakeBtn" DockPanel.Dock="Right" Content="New server" Style="{StaticResource Small}" Margin="0,0,8,0" Visibility="Collapsed" ToolTip="Create a game server in AMP"/>
           <Ellipse Width="10" Height="10" Fill="{Binding Foreground, ElementName=State}" VerticalAlignment="Center" Margin="0,2,10,0"/>
           <TextBlock x:Name="State" Text="Connecting..." FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.LiveSetting="Polite"/>
@@ -43,6 +44,14 @@
         <TextBlock x:Name="MakeNote" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
         <TextBlock x:Name="RouteNote" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+          <Border x:Name="OffCard" Style="{StaticResource Card}" Visibility="Collapsed" AutomationProperties.Name="The server PC is off"><StackPanel>
+            <DockPanel>
+              <Button x:Name="WakeBtn" DockPanel.Dock="Right" Content="Turn on PC" Style="{StaticResource Orange}" VerticalAlignment="Center" Margin="16,0,0,0" ToolTip="The router next to the PC turns it on"/>
+              <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}"><TextBlock Text="&#xE7E8;" Style="{StaticResource Glyph}"/></Border>
+              <StackPanel VerticalAlignment="Center"><TextBlock Text="The server PC is off" FontSize="17" FontWeight="SemiBold"/><TextBlock Text="Nobody can play until it is on. It also looks like this when the PC has no internet." Style="{StaticResource Dim}" Margin="0,2,0,0"/></StackPanel>
+            </DockPanel>
+            <TextBlock x:Name="WakeNote" TextWrapping="Wrap" Margin="52,10,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+          </StackPanel></Border>
           <ItemsControl x:Name="List" Focusable="False" AutomationProperties.Name="The servers"><!--CARD--></ItemsControl>
           <Border x:Name="MusicCard" Style="{StaticResource Card}" Visibility="Collapsed" AutomationProperties.Name="Music bot"><StackPanel>
             <DockPanel>

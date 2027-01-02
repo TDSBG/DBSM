@@ -37,6 +37,7 @@ class H(BaseHTTPRequestHandler):
     def ok(self):
         if self.path.startswith('/mode/'): mode['v'] = self.path[6:]; del ids[3:], names[3:]; self.say(200, {}); return False
         if self.path.startswith('/elsewhere'): log('LEAK'); self.say(200, {}); return False
+        if mode['v'] == 'off': self.say(530, '<html>', 'text/html'); return False
         if mode['v'] == 'down': self.say(502, '<html>', 'text/html'); return False
         if self.headers.get('CF-Access-Client-Id') == 'dead': self.say(401, {'message': 'Unauthorized.', 'status_code': 401, 'aud': 'x'}); return False
         if self.headers.get('CF-Access-Client-Id') != 'id' or self.headers.get('CF-Access-Client-Secret') != 'secret':
@@ -79,6 +80,10 @@ class H(BaseHTTPRequestHandler):
         if self.path == '/key/take':
             i = json.loads(body)['id']; log('key ' + i); t = 'amp' if i not in used else None; used.append(i)
             return self.say(200, {'token': t})
+        if self.path == '/wake':
+            key = hmac.new(b'key', b'wake', hashlib.sha256).hexdigest()
+            log('wake %s' % (self.headers.get('Authorization') == 'Bearer ' + key and self.headers.get('X-Access-Secret') == 'secret'))
+            return self.say(200, {'seen': 5})
         if self.path == '/route':
             if mode['v'] == 'readonly': return self.say(429, {})
             c = json.loads(body); q = json.loads(c['body'])

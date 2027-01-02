@@ -36,6 +36,8 @@ class Server
     public int Spikes = -1; public double Worst;   // -1: not known
 }
 
+// The panel gave no answer. Off: Cloudflare cannot even reach the PC.
+class NoAnswer : Exception { public readonly bool Off; public NoAnswer(bool off) : base(off ? "The server PC is off, or it has no internet." : "The server PC is on, but AMP does not answer. It may still be starting.") { Off = off; } }
 class Song { public bool Online, Paused; public string Title; public int Queued; }
 class Route { public string Id, Name, Address, Ports; public bool Minecraft, Friend; }   // Friend: added with this app, so it may be removed with it
 class Plan { public string Id, Name, Action; public DateTime At; public bool Last; }
@@ -108,7 +110,7 @@ class Panel
     {
         var q = (HttpWebRequest)WebRequest.Create((music ? url.Replace("://panel.", "://music.") : url) + path); bool keys = !music || method == "POST" || path == "/route/list";
         q.Method = method; q.AllowAutoRedirect = false; q.Timeout = q.ReadWriteTimeout = 20000; q.Accept = "application/json"; q.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate; q.UserAgent = "DBSM";
-        if (keys) { q.Headers["Authorization"] = "Bearer " + token; q.Headers[music ? "X-Access-Id" : "CF-Access-Client-Id"] = id; q.Headers[music ? "X-Access-Secret" : "CF-Access-Client-Secret"] = secret; }
+        if (keys) { q.Headers["Authorization"] = "Bearer " + (path == "/wake" ? WakeKey : token); q.Headers[music ? "X-Access-Id" : "CF-Access-Client-Id"] = id; q.Headers[music ? "X-Access-Secret" : "CF-Access-Client-Secret"] = secret; }
         HttpWebResponse a;
         try
         {
@@ -120,8 +122,10 @@ class Panel
         using (a)
         {
             int code = (int)a.StatusCode;
-            if (music && code == 500) throw new Exception("The service behind this app does not answer right now. Try again in a minute.");
+            if (music && (code == 500 || path == "/wake" && code > 500)) throw new Exception("The service behind this app does not answer right now. Try again in a minute.");
+            if (!music && (code == 530 || code >= 502 && code <= 504)) throw new NoAnswer(code == 530);   // 530: the tunnel of the PC is gone; 502 to 504: it is there, AMP is not
             if (code >= 500) throw new Exception("The PC with the servers does not answer. It may be off.");
+            if (code == 401 && path == "/wake") throw new Exception("Your access code may not turn on the PC. It may have run out, or it is not a second-level code.");
             bool cloudflare = false; if (code == 401) using (var r = new StreamReader(a.GetResponseStream())) cloudflare = r.ReadToEnd().Contains("\"aud\"");   // it refuses a dead code with 401, as AMP does a dead token
             if (cloudflare || (code >= 300 && code < 400) || (a.ContentType ?? "").StartsWith("text/html")) throw new Exception("The access code does not work any more. Ask for a new one.");
             if (code == 401) throw new Exception("AMP does not accept your token. It may have expired: make a new one in AMP.");
@@ -132,6 +136,14 @@ class Panel
         }
     }
 
+    // Made from the secret in the code, so the secret itself stays here. The same as Get-WakeHash in routes.ps1 of the console, before its SHA-256.
+    string WakeKey { get { using (var h = new HMACSHA256(Encoding.UTF8.GetBytes(key))) return string.Concat(h.ComputeHash(Encoding.UTF8.GetBytes("wake")).Select(b => b.ToString("x2"))); } }
+    // Leaves a request for the router next to the server PC, which looks every 10 seconds and turns it on.
+    public string Wake()
+    {
+        var j = Ask("POST", "/wake", null, true); if (Get(j, "on") as bool? == true) return "The PC is on already. It should show here in a moment.";
+        return Get(j, "seen") == null || Number(j, "seen") >= 180 ? "The request is waiting, but the router next to the PC has not looked lately. It may be off or without internet." : "The request is on its way. The PC needs a few minutes to start, and then this page shows the servers by itself. If nothing happens, try again.";
+    }
     // A full access key brings its AMP token, which the Worker hands out once.
     public void Fetch()
     {
@@ -288,6 +300,8 @@ class Program
         El<Button>("KeySave").Click += (s, e) => Connect();
         El<Button>("KeyBtn").Click += (s, e) => { if (MayDrop("Change the keys?", "Change keys")) { planned.Clear(); ShowKeys(""); } };
         El<Button>("PanelBtn").Click += (s, e) => { try { System.Diagnostics.Process.Start(panel.Url); } catch (Exception x) { Say("Note", "The browser could not be opened. " + x.Message, "Text"); } };   // Parse only lets web addresses through
+        El<Button>("WakeBtn").Click += (s, e) => Wake();
+        El<Button>("NewsBtn").Click += (s, e) => { var d = News(); d.Owner = win; d.ShowDialog(); };
         El<Button>("MakeBtn").Click += (s, e) => NewServer();
         El<Button>("CheckBtn").Click += (s, e) => { error = ""; Read(); };
         El<ImageBrush>("MusicIcon").ImageSource = Icon("Music bot");
@@ -345,8 +359,16 @@ class Program
         if (reading) return;
         reading = true; next = DateTime.Now.AddSeconds(10); var p = panel;
         try { var list = await Task.Run(() => p.Servers()); if (p == panel) { servers = list; Draw(); } }
-        catch (Exception e) { if (p == panel) { Clear(); Say("State", "Problem", "fail"); Say("Note", e.Message, "Text"); } }   // never old buttons without a connection
+        catch (Exception e) { if (p == panel) NoServers(e); }
         reading = false;
+    }
+
+    // Never old buttons without a connection.
+    void NoServers(Exception e)
+    {
+        var no = e as NoAnswer; bool off = no != null && no.Off; Clear();
+        if (off) Say("State", "PC is off", "Dim"); else if (no != null) Say("State", "PC is on", "todo"); else Say("State", "Problem", "fail");
+        Say("Note", off ? "" : e.Message, "Text"); Show("OffCard", off); Show("WakeBtn", panel.Level2); if (!off) Show("WakeNote", false);
     }
 
     // The bot is apart from the servers: its card also works while their PC is off, and is just not there when nothing is known.
@@ -443,6 +465,34 @@ class Program
         if (servers.Count > 0) Draw();
     }
 
+    async void Wake()
+    {
+        var p = panel; var b = El<Button>("WakeBtn"); b.IsEnabled = false; Say("WakeNote", "Sending...", "Dim"); Show("WakeNote", true); int wait = 0;
+        try { var said = await Task.Run(() => p.Wake()); if (p == panel) Say("WakeNote", said, "Text"); wait = 20000; }   // the router needs up to 10 seconds
+        catch (Exception e) { if (p == panel) Say("WakeNote", e.Message, "fail"); }
+        await Task.Delay(wait); b.IsEnabled = true;
+    }
+
+    // Shows CHANGELOG.md like New-ChangesDialog in the console: "## " is a version, "### " a group of changes and "- **Name:** text" one change.
+    Window News()
+    {
+        var d = Load("news"); var rows = (StackPanel)d.FindName("Rows"); StackPanel to = null;
+        foreach (var line in Text("CHANGELOG.md"))
+        {
+            var item = Regex.Match(line, @"^- \*\*(.+?):?\*\* (.+)");
+            if (line.StartsWith("## ")) Line(rows, line.Substring(3), 18, "Text", 18, 4).FontWeight = FontWeights.SemiBold;
+            else if (line.StartsWith("### "))
+            {
+                var box = new StackPanel(); to = box; rows.Children.Add(new Border { Style = (Style)d.FindResource("Card"), Margin = new Thickness(0, 8, 0, 4), Child = box });
+                var name = line.Substring(4); var color = (Brush)d.FindResource(name == "New" ? "cok" : name == "Improved" ? "cAccent" : "ctodo");
+                box.Children.Add(new Border { BorderBrush = color, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 2, 10, 2), HorizontalAlignment = HorizontalAlignment.Left, Child = new TextBlock { Text = name, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = color } });
+            }
+            else if (item.Success) { Line(to, item.Groups[1].Value, 14, "Text", 10, 0); Line(to, char.ToUpper(item.Groups[2].Value[0]) + item.Groups[2].Value.Substring(1), 13, "Dim", 1, 0); }
+        }
+        ((UIElement)d.FindName("Scroll")).Focus(); return d;
+    }
+    TextBlock Line(StackPanel to, string text, double size, string color, double above, double below) { var t = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = size, Foreground = (Brush)win.FindResource("c" + color), Margin = new Thickness(0, above, 0, below) }; to.Children.Add(t); return t; }
+
     static readonly string[][] Games = Text("games.txt").Select(l => l.Split('\t')).ToArray();   // title and AMP's name for it
     // The window that asks for the game and the name. $create gets both.
     Window AskServer(Action<string[], string> create)
@@ -507,6 +557,7 @@ class Program
 
     void Draw()
     {
+        Show("OffCard", false); Show("WakeNote", false);
         var en = CultureInfo.InvariantCulture;
         var rows = servers.Select(s =>
         {
@@ -531,7 +582,7 @@ class Program
         var now = string.Join("\n", rows.Select(r => string.Join("|", r.Name, r.Status, r.Players, r.Who, r.ShowWho, r.Address, r.RouteText, r.ShowRoute)));
         if (now != shown) { shown = now; El<ItemsControl>("List").ItemsSource = rows; }   // only when something changed, so the focus stays
         if (error != "" && DateTime.Now < errorUntil) { Say("State", "Problem", "fail"); Say("Note", error, "Text"); return; }
-        Say("State", "Connected", "ok"); Say("Note", rows.Count == 0 ? "Your AMP account does not show any server." : rows.Count(r => r.ShowStop == Visibility.Visible) + " of " + rows.Count + " running", "Dim");
+        Say("State", "PC is on", "ok"); Say("Note", rows.Count == 0 ? "Your AMP account does not show any server." : rows.Count(r => r.ShowStop == Visibility.Visible) + " of " + rows.Count + " running", "Dim");
     }
 
     async void Copy(Button b)
