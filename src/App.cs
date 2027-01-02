@@ -32,7 +32,7 @@ using System.Windows.Threading;
 
 class Server
 {
-    public string Id, Name, Who = "", Why = ""; public bool Suspended; public int Status, Online, Max; public double Memory, Cpu;
+    public string Id, Name, Who = "", Why = ""; public bool Suspended, Mine; public int Status, Online, Max; public double Memory, Cpu;
     public int Spikes = -1; public double Worst;   // -1: not known
 }
 
@@ -71,7 +71,7 @@ public class Numbers : INotifyPropertyChanged
 // One card, with the names the console's card uses.
 public class Row
 {
-    public string Id { get; set; } public string RouteText { get; set; } public string RouteTip { get; set; } public Visibility ShowRoute { get; set; }
+    public Visibility ShowDelete { get; set; } public string Id { get; set; } public string RouteText { get; set; } public string RouteTip { get; set; } public Visibility ShowRoute { get; set; }
     public string Name { get; set; } public string Letters { get; set; } public string Status { get; set; } public Brush Color { get; set; } public ImageSource Icon { get; set; } public double IconOpacity { get; set; }
     public string Address { get; set; } public string Ports { get; set; } public string Players { get; set; } public double PlayersShare { get; set; } public string Who { get; set; } public string WhoIcon { get; set; } public Numbers Live { get; set; }
     public Visibility ShowLetters { get; set; } public Visibility ShowAddress { get; set; } public Visibility ShowStart { get; set; } public Visibility ShowStop { get; set; } public Visibility ShowPlayers { get; set; } public Visibility ShowWho { get; set; }
@@ -80,7 +80,7 @@ public class Row
 // Talks to AMP through Cloudflare. The access code holds the address and Cloudflare's id and secret; the token is the person's own, from AMP.
 class Panel
 {
-    string url, id, secret, token, name, key, once;   // name and key: only in a second-level code; once: the number of a full access key
+    string url, id, secret, token, name, key, once, me;   // name and key: only in a second-level code; once: the number of a full access key; me: the person's number in AMP
     public string Token { get { return token; } }
     public string Url { get { return url; } }
     public bool Level2 { get { return key != ""; } }
@@ -187,6 +187,16 @@ class Panel
         }
         Ask("POST", "/api/shards", body);
     }
+    bool IsMine(object shard) { return !string.IsNullOrEmpty(me) && Text(shard, "createdByUserId") == me; }
+    public static bool CanDelete(int status) { return status == 0 || status == 110 || status >= 200; }   // stopped, failed, or waiting for an answer before its first start
+    // AMP keeps the files of a deleted server until somebody purges it there, so the owner can bring it back. Looked up again first: the list may be old.
+    public void Delete(string server)
+    {
+        var path = "/api/shards/" + Guid.Parse(server);
+        if (!IsMine(Ask("GET", path))) throw new Exception("You can only delete servers you made yourself.");
+        if (!CanDelete((int)Number(Ask("GET", path + "/state"), "status"))) throw new Exception("It is not stopped. Stop it first.");
+        Ask("DELETE", path);
+    }
     public void Say(string server, string text) { Ask("POST", "/api/shards/" + server + "/console", new Dictionary<string, object> { { "command", "say " + text } }); }
 
     class Seen { public DateTime At; public int Status = -1, Spikes = -1; public double Worst; public string Why = ""; }
@@ -197,9 +207,11 @@ class Panel
     public List<Server> Servers()
     {
         var list = new List<Server>();
-        foreach (var s in List(Ask("GET", "/api/shards?includeDeleted=false")))
+        var all = List(Ask("GET", "/api/shards?includeDeleted=false"));
+        if (me == null && Level2) try { me = Text(Ask("GET", "/api/profile"), "id"); } catch (Exception) { }   // only for Delete server; the rest works without
+        foreach (var s in all)
         {
-            var x = new Server { Id = Guid.Parse(Text(s, "id")).ToString(), Name = Text(s, "displayName"), Suspended = Get(s, "suspended") as bool? == true }; list.Add(x);
+            var x = new Server { Id = Guid.Parse(Text(s, "id")).ToString(), Name = Text(s, "displayName"), Suspended = Get(s, "suspended") as bool? == true, Mine = IsMine(s) }; list.Add(x);
             if (x.Suspended) continue;
             var path = "/api/shards/" + x.Id; x.Status = (int)Number(Ask("GET", path + "/state"), "status");
             // The rest is extra: without the right for it, the card just shows less.
@@ -312,7 +324,7 @@ class Program
         El<Button>("NewStart").Click += (s, e) => { restart = true; win.Close(); restart = false; };   // closing can be called off
         El<Button>("KeyBack").Click += (s, e) => ShowHome();
         El<Button>("KeyForget").Click += (s, e) => { File.Delete(KeyFile); panel = null; planned.Clear(); Clear(); NoRoutes(); ShowKeys(""); };
-        El<ItemsControl>("List").AddHandler(Button.ClickEvent, new RoutedEventHandler((s, e) => { var b = (Button)e.OriginalSource; if (b.Uid == "copy") Copy(b); else if (b.Uid == "route") Change((string)b.Tag); else Power(((Row)b.DataContext).Id, b.Uid); }));
+        El<ItemsControl>("List").AddHandler(Button.ClickEvent, new RoutedEventHandler((s, e) => { var b = (Button)e.OriginalSource; if (b.Uid == "copy") Copy(b); else if (b.Uid == "route") Change((string)b.Tag); else if (b.Uid == "delete") Delete((string)b.Tag); else Power(((Row)b.DataContext).Id, b.Uid); }));
         ShowKeys("");
         if (File.Exists(KeyFile)) try
         {
@@ -465,6 +477,26 @@ class Program
         if (servers.Count > 0) Draw();
     }
 
+    async void Delete(string id)
+    {
+        var s = servers.FirstOrDefault(x => x.Id == id); if (s == null || asked != "") return;
+        var p = panel; var name = Known.Find(s.Name).Name; Action<Route> check = x => { if (x != null) throw new Exception(x.Friend ? "Remove its address first." : "The owner gave it an address. Ask them to remove that first."); };
+        try { check(Known.RouteOf(s)); } catch (Exception e) { Say("MakeNote", name + ": " + e.Message, "fail"); Show("MakeNote", true); return; }
+        if (Ask("Delete " + name + "?", "It disappears from AMP with its worlds and settings. Only the owner can bring it back, and only until they remove its files for good.", "Delete server") != 1) return;
+        doing[id] = new Doing { Text = "Deleting...", Until = DateTime.Now.AddSeconds(60) }; Show("MakeNote", false); Draw();
+        try
+        {
+            var l = await Task.Run(() => p.Routes()); if (p != panel) return;   // asked again: an address without a server would keep its ports open
+            Known.Routes = l;
+            if (l == null) throw new Exception("The addresses are not known right now. Try again in a few minutes.");
+            check(Known.RouteOf(s));
+            await Task.Run(() => p.Delete(id)); if (p != panel) return;
+            servers = servers.Where(x => x.Id != id).ToList(); Say("MakeNote", name + " is deleted. The owner can bring it back in AMP.", "ok");
+        }
+        catch (Exception e) { if (p != panel) return; Say("MakeNote", name + ": " + e.Message, "fail"); }
+        doing.Remove(id); Show("MakeNote", true); Draw();
+    }
+
     async void Wake()
     {
         var p = panel; var b = El<Button>("WakeBtn"); b.IsEnabled = false; Say("WakeNote", "Sending...", "Dim"); Show("WakeNote", true); int wait = 0;
@@ -574,13 +606,14 @@ class Program
             {
                 Id = s.Id, RouteText = route == null ? "Add address" : "Remove address", RouteTip = route == null ? "Open this server to players, with an address of its own" : "Close this server to players from the internet",
                 ShowRoute = Seen(panel.Level2 && Known.Routes != null && asked == "" && (route == null || route.Friend)),
+                ShowDelete = Seen(panel.Level2 && s.Mine && asked == "" && (down || s.Suspended || text == "Waiting for you in AMP")),
                 Name = k.Name, Letters = Letters(k.Name), Status = text, Color = (Brush)win.FindResource("c" + color), Icon = icon, IconOpacity = up ? 1 : 0.5, ShowLetters = Seen(icon == null), Live = n,
                 Address = k.Address, ShowAddress = Seen(k.Address != ""), Ports = k.Ports, ShowStart = Seen(down), ShowStop = Seen(up),
                 Players = s.Max > 0 ? s.Online + " of " + s.Max : s.Online.ToString(), PlayersShare = s.Max > 0 ? 100.0 * s.Online / s.Max : 0, ShowPlayers = Seen(up && (s.Max > 0 || s.Online > 0)),   // many games cannot count players and say 0
                 Who = why ? "Why it stopped: " + s.Why : "Online: " + s.Who, WhoIcon = why ? "\uE7BA" : "\uE716", ShowWho = Seen(why || (up && s.Who != ""))
             };
         }).ToList();
-        var now = string.Join("\n", rows.Select(r => string.Join("|", r.Name, r.Status, r.Players, r.Who, r.ShowWho, r.Address, r.RouteText, r.ShowRoute)));
+        var now = string.Join("\n", rows.Select(r => string.Join("|", r.Name, r.Status, r.Players, r.Who, r.ShowWho, r.Address, r.RouteText, r.ShowRoute, r.ShowDelete)));
         if (now != shown) { shown = now; El<ItemsControl>("List").ItemsSource = rows; }   // only when something changed, so the focus stays
         if (error != "" && DateTime.Now < errorUntil) { Say("State", "Problem", "fail"); Say("Note", error, "Text"); return; }
         Say("State", "PC is on", "ok"); Say("Note", rows.Count == 0 ? "Your AMP account does not show any server." : rows.Count(r => r.ShowStop == Visibility.Visible) + " of " + rows.Count + " running", "Dim");

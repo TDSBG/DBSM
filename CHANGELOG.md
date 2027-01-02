@@ -1,5 +1,10 @@
 # Changelog
 
+## Version 12
+
+### New
+- **Delete server:** with a second-level code you can delete servers you made yourself. Stop the server first, and remove its address if it has one. The owner can bring it back in AMP.
+
 ## Version 11
 
 ### Fixed

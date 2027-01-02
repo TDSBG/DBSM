@@ -90,6 +90,10 @@ try {
   Expect 'no right to create: says why' { "$(Name 'MakeNote') $((El 'MakeBtn').Current.IsEnabled)" } 'My World: Your AMP account is not allowed to do this. True'; Set-Mode 'on'
   Press { El 'MakeBtn' }; for ($n = 0; $n -lt 50 -and -not (El 'Find'); $n++) { Start-Sleep -Milliseconds 100 }; & $type 'Find' 'terraria'; & $type 'Title' 'My World'; Answer 'Create server'
   Expect 'a new server is created' { "$([IO.File]::ReadAllText($log)) $(Name 'MakeNote')" } '*create terraria My World True* My World is created.*'; Expect 'and on its card' { "$([bool](Find $A::NameProperty 'My World')) $([bool](Find $A::NameProperty 'Updating...'))" } 'True True' 25
+  Expect 'not while AMP installs it' { Count 'Delete server' } '0'
+  Set-Mode 'installed'; Press { Button $root 'Delete server' }; Answer 'Cancel'; Expect 'deleting asks first' { "$asked $([IO.File]::ReadAllText($log) -match 'delete')" } '*Delete My World?*False'
+  Expect 'only the own server has the button' { Count 'Delete server' } '1'
+  Press { Button $root 'Delete server' }; Answer 'Delete server'; Expect 'deleted' { "$([IO.File]::ReadAllText($log)) $(Name 'MakeNote') $([bool](Find $A::NameProperty 'My World'))" } '*delete 4* My World is deleted.* False' 25
   Set-Mode 'on'; Press { El 'KeyBtn' }; Press { El 'KeyForget' }; $full = New-Key @{ u = $url; i = 'id'; s = 'secret'; n = 'PC'; k = 'key'; o = 'one' }
   Set-Mode 'down'; Paste $full ''; Expect 'a full access key, but AMP is off' { Name 'KeyNote' } 'The server PC is on, but AMP*'
   Set-Mode 'on'; Press { El 'KeySave' }; Expect 'trying again works, though the key is used' { "$(Name 'Note') $([regex]::Matches([IO.File]::ReadAllText($log), '(?m)^key one').Count)" } '* of 3 running 1'; Expect 'and it is second level' { [bool](Button $root 'Add address') } 'True'

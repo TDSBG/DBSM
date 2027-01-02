@@ -35,6 +35,7 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def ok(self):
+        if self.path == '/mode/installed': mode['v'] = 'on'; status[ids[3]] = 0; self.say(200, {}); return False
         if self.path.startswith('/mode/'): mode['v'] = self.path[6:]; del ids[3:], names[3:]; self.say(200, {}); return False
         if self.path.startswith('/elsewhere'): log('LEAK'); self.say(200, {}); return False
         if mode['v'] == 'off': self.say(530, '<html>', 'text/html'); return False
@@ -59,8 +60,10 @@ class H(BaseHTTPRequestHandler):
             return self.say(200, {'state': 'waiting', 'ok': False, 'text': ''} if a[0] == 1 else {'state': 'done', 'ok': a[1] != 'No.', 'text': a[1]})
         if not self.ok(): return
         p = self.path.split('?')[0].split('/')
+        if p[2] == 'profile': return self.say(200, {'id': 'me'})
         if p[2] == 'templates': return self.say(200, {'steamLoginPlatforms': 0, 'metadata': {'os': 3, 'containerPolicy': 6}})
-        if len(p) == 3: return self.say(200, [{'id': i, 'displayName': n, 'suspended': n == 'SkyFactory 4'} for i, n in zip(ids, names)])
+        if len(p) == 3: return self.say(200, [{'id': i, 'displayName': n, 'suspended': n == 'SkyFactory 4', 'createdByUserId': 'me' if i[0] == '4' else 'owner'} for i, n in zip(ids, names)])
+        if len(p) == 4: return self.say(200, {'id': p[3], 'createdByUserId': 'me' if p[3][0] == '4' else 'owner'})
         if p[4] == 'state': return self.say(200, {'status': status[p[3]]})
         if p[4] == 'users': return self.say(200, [{'name': 'Alex'}, {'name': ''}])
         if p[4] == 'console':
@@ -69,6 +72,10 @@ class H(BaseHTTPRequestHandler):
             lag = "Can't keep up! Is the server overloaded? Running %dms or 9 ticks behind"
             return self.say(200, {'lines': [line(lag % 9000, 30), line(lag % 2100, 5), line(lag % 14300, 1)] + ([line('<Bob> FAILED TO BIND TO PORT', 1), line('java.lang.OutOfMemoryError: Java heap space', 1)] if status[p[3]] == 0 else [])})
         self.say(200, [{'activeUsers': 1, 'maxUsers': 10, 'memoryMb': 8898, 'cpuPercent': 1.6}])
+
+    def do_DELETE(self):
+        if not self.ok(): return
+        i = self.path.split('/')[3]; log('delete ' + i[0]); names.pop(ids.index(i)); ids.remove(i); self.say(200, {})
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get('Content-Length') or 0))

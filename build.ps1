@@ -19,8 +19,9 @@ try {
   $text = [IO.File]::ReadAllText("$console\server-manager.ps1") -replace "`r"
   $styles = [regex]::Match($text, '(?s)<Window\.Resources>.*?</Window\.Resources>').Value; $looks = [regex]::Matches($text, "@\{ (Bg='#[^}]+) \}")
   if (-not $styles -or $looks.Count -ne 2) { throw 'The look was not found in server-manager.ps1.' }
-  # The console's own server card, without what only the owner's PC can do: the menu and the Cloudflare note. In the menu's place: the button of second-level codes.
-  $route = '<Button Uid="route" Style="{StaticResource Small}" Tag="{Binding Id}" Content="{Binding RouteText}" ToolTip="{Binding RouteTip}" Visibility="{Binding ShowRoute}" AutomationProperties.HelpText="{Binding Name}"/>'
+  # The console's own server card, without what only the owner's PC can do: the menu and the Cloudflare note. In the menu's place: the buttons of second-level codes.
+  $route = '<Button Uid="route" Style="{StaticResource Small}" Tag="{Binding Id}" Content="{Binding RouteText}" ToolTip="{Binding RouteTip}" Visibility="{Binding ShowRoute}" AutomationProperties.HelpText="{Binding Name}"/>' +
+    '<Button Uid="delete" Style="{StaticResource Icon}" Tag="{Binding Id}" Content="&#xE74D;" ToolTip="Delete this server. Asks first" Visibility="{Binding ShowDelete}" AutomationProperties.Name="Delete server" AutomationProperties.HelpText="{Binding Name}"/>'
   $card = [regex]::Match($text, '(?s)(?<=x:Name="List" AutomationProperties\.Name="Your servers">)<ItemsControl\.ItemTemplate>.*?</ItemsControl\.ItemTemplate>').Value
   foreach ($r in @('<Button Uid="more"[^>]*/>', $route), @('<TextBlock Text="&#xE753;"[^>]*/>', ''), @('<TextBlock Text="\{Binding CfNote\}"[^>]*/>', ''), @("this PC's memory", "the server PC's memory")) {
     if ([regex]::Matches($card, $r[0]).Count -ne 1) { throw "The server card of the console changed: $($r[0])" }; $card = $card -replace $r

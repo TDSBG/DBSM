@@ -41,7 +41,7 @@ The look, the icons and the names of the servers come from the private `game-ser
 
 - **Build:** `build.ps1` makes `DBSM.exe`.
 - **Test:** `tests\remote-test.ps1`, with a made-up panel and a made-up update. Needs Python. Touches nothing real.
-- **Give access:** the friend needs an AMP account of their own, with a role that shows only what they may use. In the Management Console, open Settings, Manage friends, and make a code. Tick "Second level" if they may also create servers, give them an address and turn on the server PC. Creating also needs the right to create servers in their AMP role. For games that must be owned on Steam, make a Steam sign-in Public in AMP.
+- **Give access:** the friend needs an AMP account of their own, with a role that shows only what they may use. In the Management Console, open Settings, Manage friends, and make a code. Tick "Second level" if they may also create servers and delete their own, give them an address and turn on the server PC. Creating and deleting also need the right for that in their AMP role. For games that must be owned on Steam, make a Steam sign-in Public in AMP.
 - **Full access for yourself:** on the same page, tick "Full access key" and paste a new token from your own AMP account. The app on your other PC then needs only this key. It works once, within an hour, and lets the app in for 24 hours.
 - **Take it back:** remove the code on the same page, and disable their AMP account.
 - **Publish a version:** raise `version.txt`, write what is new in `CHANGELOG.md`, commit and push. Then run `build.ps1 -Release`. It makes the release on GitHub and tells the apps that are out there.
